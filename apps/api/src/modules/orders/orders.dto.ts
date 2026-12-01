@@ -1,5 +1,6 @@
 import { Type, Transform } from 'class-transformer';
 import { normalizePhone } from './phone.js';
+import { BoxlyParcelOptionsDto } from './boxly.dto.js';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -96,6 +97,10 @@ export class DeliveryNotesDto {
   status?: string;
 }
 export class UpdateOrderStatusDto {
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => BoxlyParcelOptionsDto)
+  boxlyOptions?: BoxlyParcelOptionsDto;
   @IsOptional()
   @IsString()
   @MinLength(2)

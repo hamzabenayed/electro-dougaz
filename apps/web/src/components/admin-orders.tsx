@@ -6,6 +6,7 @@ import { formatMillimes } from '../lib/api';
 import { orderLabels, orderTransitions, type ApiOrder } from '../lib/orders';
 import { AdminIcon } from './admin-icon';
 import { AdminBoxly } from './admin-boxly';
+import { initialBoxlyDraft, boxlyDraftErrors, boxlyOptions } from '../lib/boxly';
 import { AdminOrderFinance } from './admin-order-finance';
 import { AdminDeliveryNotes } from './admin-delivery-notes';
 import { AdminPageHeader, AdminLoading, StatusBadge } from './admin-ui';
@@ -238,13 +239,18 @@ export function AdminOrders() {
 
 export function AdminOrderDetail({ id }: Readonly<{ id: string }>) {
   const [deliveryCity, setDeliveryCity] = useState('');
+  const [parcel, setParcel] = useState(initialBoxlyDraft);
   const [order, setOrder] = useState<ApiOrder>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   useEffect(() => {
     adminRequest<ApiOrder>(`/admin/orders/${id}`)
-      .then(setOrder)
+      .then((loaded) => {
+        setOrder(loaded);
+        setParcel(initialBoxlyDraft(loaded));
+        setDeliveryCity('');
+      })
       .catch((reason: unknown) =>
         setError(reason instanceof Error ? reason.message : 'Chargement impossible')
       );
@@ -258,7 +264,9 @@ export function AdminOrderDetail({ id }: Readonly<{ id: string }>) {
         method: 'PATCH',
         body: JSON.stringify({
           status,
-          ...(status === 'confirmed' ? { deliveryCity: deliveryCity.trim() || undefined } : {})
+          ...(status === 'confirmed' && order?.boxly?.enabled
+            ? { deliveryCity: deliveryCity.trim() || undefined, boxlyOptions: boxlyOptions(parcel) }
+            : {})
         })
       });
       setOrder(await adminRequest<ApiOrder>(`/admin/orders/${id}`));
@@ -303,6 +311,8 @@ export function AdminOrderDetail({ id }: Readonly<{ id: string }>) {
             order={order}
             city={deliveryCity}
             setCity={setDeliveryCity}
+            parcel={parcel}
+            setParcel={setParcel}
             busy={busy}
             refresh={() => {
               setBusy(true);
@@ -338,10 +348,14 @@ export function AdminOrderDetail({ id }: Readonly<{ id: string }>) {
                     }
                     disabled={
                       busy ||
+                      (status !== 'cancelled' &&
+                        Boolean(order.boxly?.shipment?.cancellationState)) ||
                       (status === 'confirmed' &&
                         Boolean(order.boxly?.enabled) &&
-                        deliveryCity.trim().length < 2) ||
-                      (status === 'cancelled' && Boolean(order.boxly?.shipment))
+                        (deliveryCity.trim().length < 2 || boxlyDraftErrors(parcel).length > 0)) ||
+                      (status === 'cancelled' &&
+                        Boolean(order.boxly?.shipment) &&
+                        order.boxly?.shipment?.cancellationState !== 'confirmed')
                     }
                     onClick={() => {
                       if (

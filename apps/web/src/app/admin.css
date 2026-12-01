@@ -1028,6 +1028,93 @@
 .admin-form-grid .full-field {
   grid-column: 1 / -1;
 }
+.admin-boxly {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.admin-boxly-fields {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 1rem 0;
+}
+.admin-boxly-fields legend {
+  padding: 0 0 1rem;
+  font-weight: 700;
+}
+.admin-boxly-fields > label {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  align-content: start;
+}
+.admin-boxly-fields small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.admin-boxly-fields textarea {
+  resize: vertical;
+  min-height: 6rem;
+}
+.admin-boxly-fields .admin-boxly-check {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+  padding: 0.75rem;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+.admin-boxly-fields .admin-boxly-check input {
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  flex: 0 0 20px;
+}
+.admin-boxly-preview {
+  margin: 1rem 0;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+}
+.admin-boxly-preview summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 0.65rem 0;
+  font-weight: 700;
+}
+.admin-boxly-payload {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 0.75rem;
+}
+.admin-boxly-payload > div {
+  min-width: 0;
+  padding: 0.75rem;
+  background: var(--surface-soft);
+  border-radius: 0.5rem;
+}
+.admin-boxly-payload dt {
+  font-weight: 700;
+}
+.admin-boxly-payload code {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.admin-boxly-payload dd {
+  margin: 0.5rem 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.admin-boxly [role='alert'] {
+  color: var(--red-700);
+  background: var(--admin-danger-bg);
+  padding: 1rem 1.5rem;
+  border-radius: 0.75rem;
+}
 .admin-form-section textarea {
   resize: vertical;
   min-height: 8rem;

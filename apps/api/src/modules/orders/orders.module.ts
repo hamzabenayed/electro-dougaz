@@ -5,9 +5,12 @@ import { OrdersService } from './orders.service.js';
 import { SettingsModule } from '../settings/settings.module.js';
 import { ReportingService } from './reporting.service.js';
 import { BoxlyService } from './boxly.service.js';
+import { BoxlyClient } from './boxly.client.js';
+import { BoxlyOperations } from './boxly.operations.js';
+import { BoxlyController } from './boxly.controller.js';
 @Module({
   imports: [AuthModule, SettingsModule],
-  controllers: [OrdersController],
-  providers: [OrdersService, ReportingService, BoxlyService]
+  controllers: [OrdersController, BoxlyController],
+  providers: [OrdersService, ReportingService, BoxlyService, BoxlyClient, BoxlyOperations]
 })
 export class OrdersModule {}

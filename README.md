@@ -610,23 +610,63 @@ The homepage promotion grid uses a padded, bounded responsive panel and shows up
 Checks: `pnpm --filter @electro/web test`, `pnpm --filter @electro/web build`, then
 `pnpm --filter @electro/web exec playwright test e2e/hero-promotions.spec.ts`.
 Browser checks use the synthetic catalogue, not the production database.
-## Boxly parcel creation (API v1)
+## Boxly delivery integration (API v1)
 
-Opt-in backend integration: confirming a COD order atomically queues one Boxly parcel. The admin supplies the **city/locality** (not inferred from the governorate) and reviews the saved name, phone and street address. Existing confirmed orders are not backfilled. Current scope is one standard parcel, `fragile=false`, `ouvrable=false`, `type=livraison`; special handling and multiple packages are not supported yet.
+Opt-in backend integration: confirming a COD order atomically queues one Boxly shipment. The admin supplies the **city/locality** (not inferred from the governorate), reviews all 14 API fields, and can provide the second phone, declared weight, piece count, contents, notes, fragile and opening permissions. Existing confirmed orders and historical parcel payloads are not backfilled or resent. Confirmation creates `type=livraison`; exchanges/returns require a separate business workflow and are not inferred from order status.
 
 Deployment order:
-1. Back up the database and run `pnpm db:migrate` against the intended database. Migration: `apps/shared/migrations/20261201010000_boxly_shipments.sql`.
+1. Back up the database and run `pnpm db:migrate` against the intended database **before deploying this API**. Required migrations: `apps/shared/migrations/20261201010000_boxly_shipments.sql` and `20261201020000_boxly_operations.sql`. Pushing/deploying does not run migrations automatically. Do not run migrations concurrently.
 2. Deploy the API and frontend with `BOXLY_ENABLED=false`.
 3. Confirm with Boxly that COD uses TND and whether the customer delivery charge belongs in COD. Set backend-only `BOXLY_COD_MODE=order_total` (includes delivery) or `subtotal` (excludes delivery). No implicit default.
 4. Add `BOXLY_API_KEY` through the API host's secret environment settings, then set `BOXLY_ENABLED=true` and restart. Never use a `NEXT_PUBLIC_` variable, commit credentials, or paste keys into chat.
 5. With Boxly's permission, confirm a designated test order with a valid city and verify one BX parcel in their dashboard. This is a real creation unless Boxly supplies sandbox credentials; no live parcels were created during development tests.
 
-The API process claims one queued parcel every 15 seconds with PostgreSQL row locking. The POST goes only to `https://delivery.boxly.tn/api/v1/colis/creer`, has a 15-second timeout, and refuses redirects. An always-running API is needed for timely processing: free Render sleep delays queued work. Queued records survive restarts. Refresh the admin order to see the result.
+The API process claims up to 100 queued parcels every 15 seconds with PostgreSQL row locking. A single parcel uses `/colis/creer`; multiple queued parcels use `/colis/creer-lot` with `{ colis: [...] }`. Batch responses, including HTTP 207, are matched by `index`, not response order. Each result is saved independently; duplicate/missing indices, duplicate references, inconsistent totals, or incorrect COD are never treated as verified success. `cree` is a batch outcome, not a delivery status. Calls use only `https://delivery.boxly.tn/api/v1`, POST JSON and a server-only `X-API-Key`, with a 15-second timeout and no redirects. An always-running API is needed for timely processing: free Render sleep delays queued work. Queued records survive restarts.
 
-Successful responses save the BX reference and initial carrier status, without marking the order shipped or changing payment/stock. Carrier tracking, cancellations, label generation and remittances are **not implemented** in this first phase.
+Successful creation saves the BX reference without marking the order shipped or changing payment/stock. In the admin order, **Actualiser l’envoi** reloads local submission state; **Synchroniser le suivi** calls `/colis/suivi` and stores the validated status, attempts, delivery date and history with a synchronization timestamp. Synchronization is manual, not a webhook or background polling service. It never changes order status or marks COD as collected/received. No remittance endpoint was supplied.
 
-Safety: there is one shipment row per order and **no automatic resend**. HTTP errors, timeouts or malformed responses become `uncertain`. A process interrupted during submission is flagged after five minutes. Check Boxly's dashboard/support before any reconciliation; do not create a replacement order or delete the shipment row to retry. An operator must reconcile uncertain outcomes with the carrier; there is not yet a self-service reconciliation UI. Local order cancellation is blocked whenever a shipment row exists (even if integration is disabled), preventing stock restoration while a parcel might be active. Resolve carrier cancellation and physical stock state before any controlled administrative repair.
+Safety: there is one shipment row per order and **no automatic resend**. HTTP errors, timeouts or malformed responses become `uncertain`. A process interrupted during submission is flagged after five minutes. Check Boxly's dashboard/support before reconciliation; do not create a replacement order or delete the shipment row to retry. Read-only parcel search helps investigate, but does not automatically associate parcels by customer name or reset uncertain submissions.
 
-Shipment snapshots contain delivery PII in the private database; restrict database access/backups and apply the store's retention policy. API keys, carrier response bodies and customer payloads are never logged. Only authenticated order detail exposes shipment metadata. No customer-facing Boxly API calls occur.
+Managers/owners can cancel a verified parcel before local shipment (`confirmed`/`preparing`). The API fetches fresh tracking and requires `en_attente`, then locks the local order, atomically claims and audits the cancellation **before** calling `/colis/annuler`. Concurrent requests cannot cancel twice or advance the order after cancellation is claimed. Ambiguous failures remain `uncertain`; process death can leave `requested`. Neither state is automatically retried. Only the documented `Colis annulé.` response with the matching BX reference marks carrier cancellation confirmed; it **does not cancel the store order or restore stock**. After checking physical stock, the admin can separately cancel the local order if its normal status transition permits. Local cancellation stays blocked for every other shipment cancellation state, including when the integration is disabled. Reconciliation of an ambiguous cancellation still needs Boxly/support and a controlled administrative repair.
 
-Tests: `pnpm --filter @electro/api test`, `pnpm --filter @electro/web exec vitest run src/components/admin-boxly.test.tsx`, and (after a web build) `pnpm --filter @electro/web exec playwright test e2e/admin-boxly.spec.ts`. The mocked tests cover field mapping, currency conversion, configuration, enqueue, duplicate confirmation, cancellation protection, response validation/COD mismatches and network/HTTP failure outcomes. Browser tests cover confirmation and uncertain-result refresh at 360px/1440px in light/dark themes. Real carrier contract and database concurrency verification remain deployment checks.
+### Fields and missing-data investigation
+
+| Boxly field | Source / behavior |
+| --- | --- |
+| `destinataire_nom` | Saved first name + last name |
+| `destinataire_telephone` | Saved normalized Tunisian phone |
+| `destinataire_telephone2` | Optional admin input, normalized to 8 digits |
+| `destinataire_adresse` | Saved complete street address |
+| `destinataire_ville` | Required admin city/locality; never guessed from governorate |
+| `destinataire_gouvernorat` | Saved governorate |
+| `cod` | Server-calculated millimes / 1000; `order_total` includes delivery |
+| `poids` | Optional declared numeric weight; never invented from product count |
+| `nb_pieces` | Admin-declared count, default 1; not automatically the number of purchased items |
+| `nature` | Admin form prefilled with product names and quantities; editable |
+| `notes` | Admin form prefilled with the store order reference; editable |
+| `fragile` | Explicit checkbox, default false |
+| `ouvrable` | Explicit checkbox, default false |
+| `type` | `livraison` for this confirmation workflow |
+
+Blank optional values are omitted, not sent as empty strings. Backend validation rejects nulls, unknown options, string booleans and COD/type overrides. Local safety limits: weight 0.001–1000 (up to 3 decimals), pieces 1–100, contents 1000 characters, notes 2000 characters. These are application limits, not confirmed Boxly limits. The supplied docs do not define weight units or the exact interpretation of `nb_pieces`; confirm both before entering non-default values. Oversized contents are flagged for review, not silently truncated.
+
+Blank legacy customer names/addresses/governorates or invalid primary phones block confirmation rather than sending incomplete recipient data. Sender fields (`client_code`, `client_nom`) come from the Boxly account associated with the API key; they are not fields in the parcel-creation contract. If sender details are empty in Boxly, check that account with their support rather than adding undocumented request fields.
+
+The saved request preview is the exact outbound snapshot, **not proof that every field was persisted by Boxly**. The bordereau button requests `/colis/bordereau` and displays allowlisted returned fields alongside the saved request. Its documented response is JSON even for `format=pdf` or `image`: no official PDF binary, barcode, or download URL was supplied, so the application does not fabricate an official label. Fields absent from that response are labelled “Non fourni par cet endpoint”; absence does not prove the carrier discarded them. Existing parcels cannot be edited with the supplied API endpoints.
+
+### Admin endpoints and contract limits
+
+- `POST /api/v1/admin/boxly/parcels`: read-only `/colis/liste` lookup with `statut`, `date_debut`, `date_fin`, `search`, `per_page` (max 200); the UI requests 20. Preserves pagination metadata. Boxly documents `current_page` / `last_page` but **does not document a page request parameter**; use narrower filters until Boxly confirms it. No invented pagination parameter.
+- `POST /api/v1/admin/orders/:id/boxly/tracking`: resolves the reference from the private shipment row, calls `/colis/suivi` with `{ references: [reference] }`, and persists sanitized tracking. No arbitrary references accepted from the browser.
+- `POST /api/v1/admin/orders/:id/boxly/bordereau`: returns documented, allowlisted data; optional `format=pdf|image`.
+- `POST /api/v1/admin/orders/:id/boxly/cancel`: manager/owner only, optional `raison` (local maximum 500 characters), persistent single-attempt cancellation.
+
+All four endpoints require admin authentication and return `Cache-Control: private, no-store`. Raw carrier responses/unknown fields are not forwarded. The newly added HTTP client bounds JSON responses to 2 MB. Full Boxly field schemas, supported status enumeration, error schemas, weight units, label-file contract, pagination request, webhooks and idempotency keys remain undocumented in the supplied extract. Unknown valid status codes are retained without guessing store transitions.
+
+`/auth`, `/key/generate`, `/key/revoke` are intentionally **not exposed in the order UI or run automatically**. The existing API key is already provisioned through the host's secret settings; generating/revoking a key invalidates it. Handle key lifecycle through Boxly and update/restart every API instance deliberately. No Boxly username/password is stored by this integration. No additional environment variables are required for the operational endpoints.
+
+Shipment snapshots and parcel lookups contain delivery PII; restrict admin/database access and backups, and apply the store's retention policy. API keys, carrier response bodies and customer payloads are never logged. No customer-facing Boxly API calls occur, and no data is stored in browser local storage by these controls.
+
+Tests: `pnpm --filter @electro/api test`, `pnpm --filter @electro/web exec vitest run src/components/admin-boxly.test.tsx`, and (after a web build) `pnpm --filter @electro/web exec playwright test e2e/admin-boxly.spec.ts`. Tests use mocked carrier responses and never touch production parcels or keys. They cover all creation fields, strict inputs, COD conversion/mismatches, batch partial failures and index mapping, private-field filtering, tracking/reference validation, cancellation claims/permissions/ambiguity, HTTP failures and response-size limits. Browser checks cover phone/desktop and light/dark themes. Real PostgreSQL concurrency, migration application, and a controlled carrier contract check remain deployment checks.
+
+After migrating and deploying, inspect a new designated order: fill the parcel details, compare all 14 preview fields, confirm **once**, refresh the submission, then synchronize tracking and inspect bordereau data. Compare the reference and values in the Boxly dashboard. Search older parcels without resending them. Only test real cancellation with an explicitly designated `en_attente` test parcel; verify it disappears from active deliveries before separately cancelling the local order. Never use a customer's live order for destructive tests.

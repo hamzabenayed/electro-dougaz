@@ -74,7 +74,10 @@ export class OrdersController {
   deliveryNotes(@Body() body: DeliveryNotesDto) {
     return this.orders.deliveryNotes(body);
   }
-  @Get('admin/orders/:id') @UseGuards(AuthGuard) detail(@Param('id', ParseUUIDPipe) id: string) {
+  @Get('admin/orders/:id')
+  @UseGuards(AuthGuard)
+  @Header('Cache-Control', 'private, no-store')
+  detail(@Param('id', ParseUUIDPipe) id: string) {
     return this.orders.detail(id);
   }
   @Patch('admin/orders/:id/status') @UseGuards(AuthGuard) status(
@@ -82,6 +85,12 @@ export class OrdersController {
     @Body() body: UpdateOrderStatusDto,
     @Req() request: AuthenticatedRequest
   ) {
-    return this.orders.updateStatus(id, body.status, request.admin!.id, body.deliveryCity);
+    return this.orders.updateStatus(
+      id,
+      body.status,
+      request.admin!.id,
+      body.deliveryCity,
+      body.boxlyOptions
+    );
   }
 }

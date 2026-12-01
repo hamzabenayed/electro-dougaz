@@ -5,6 +5,8 @@ import type { SettingsService } from '../src/modules/settings/settings.service.j
 import { BoxlyService, parcelPayload } from '../src/modules/orders/boxly.service.js';
 import { OrdersService } from '../src/modules/orders/orders.service.js';
 import { validateEnvironment } from '../src/config/environment.js';
+import type { BoxlyParcelOptions } from '@electro/contracts';
+import type { BoxlyClient } from '../src/modules/orders/boxly.client.js';
 
 const order = {
   id: 'order-id',
@@ -31,6 +33,47 @@ afterEach(() => {
 });
 
 describe('Boxly payload and configuration', () => {
+  it('maps all 14 documented fields with strict optional-field validation', () => {
+    const payload = parcelPayload(order, 'Sfax', 'order_total', {
+      destinataire_telephone2: '+216 55 443 322',
+      poids: 1.2,
+      nb_pieces: 2,
+      nature: ' Téléphone ',
+      notes: ' Fragile ',
+      fragile: true,
+      ouvrable: true
+    });
+    expect(Object.keys(payload)).toHaveLength(14);
+    expect(payload).toMatchObject({
+      destinataire_telephone2: '55443322',
+      poids: 1.2,
+      nb_pieces: 2,
+      nature: 'Téléphone',
+      notes: 'Fragile',
+      fragile: true,
+      ouvrable: true
+    });
+  });
+  it.each([
+    null,
+    [],
+    { poids: 0 },
+    { poids: '1' },
+    { poids: 1.2345 },
+    { nb_pieces: 0 },
+    { nb_pieces: 1.5 },
+    { fragile: 'true' },
+    { ouvrable: null },
+    { destinataire_telephone2: '123' },
+    { nature: ' ' },
+    { notes: 'x'.repeat(2001) },
+    { cod: 1 },
+    { type: 'retour' }
+  ])('rejects unsafe options %j', (options) => {
+    expect(() =>
+      parcelPayload(order, 'Sfax', 'order_total', options as unknown as BoxlyParcelOptions)
+    ).toThrow();
+  });
   it('maps private delivery details and converts millimes to TND without floating rounding', () => {
     expect(parcelPayload(order, ' Sfax ', 'order_total')).toEqual({
       destinataire_nom: 'Ahmed Ben Ali',
@@ -54,6 +97,21 @@ describe('Boxly payload and configuration', () => {
     ).toThrow();
     expect(() => parcelPayload({ ...order, total_millimes: NaN }, 'Sfax', 'order_total')).toThrow();
   });
+  it('does not send blank legacy customer details and normalizes the primary phone', () => {
+    expect(() => parcelPayload({ ...order, address: ' ' }, 'Sfax', 'order_total')).toThrow(
+      'Coordonnées'
+    );
+    expect(() =>
+      parcelPayload({ ...order, customer_first_name: ' ' }, 'Sfax', 'order_total')
+    ).toThrow('Coordonnées');
+    expect(() => parcelPayload({ ...order, phone: 'invalid' }, 'Sfax', 'order_total')).toThrow(
+      'Coordonnées'
+    );
+    expect(
+      parcelPayload({ ...order, phone: '+216 22 334 455' }, 'Sfax', 'order_total')
+        .destinataire_telephone
+    ).toBe('22334455');
+  });
   it('requires secrets and an explicit COD convention only when enabled', () => {
     const base = { DATABASE_URL: 'test', CORS_ORIGINS: 'https://example.test' };
     expect(() => validateEnvironment(base)).not.toThrow();
@@ -61,6 +119,63 @@ describe('Boxly payload and configuration', () => {
     expect(() =>
       validateEnvironment({ ...base, BOXLY_ENABLED: 'true', BOXLY_API_KEY: 'test' })
     ).toThrow('BOXLY_COD_MODE');
+  });
+});
+
+describe('Boxly batch queue', () => {
+  function batch(response: unknown) {
+    const payload = parcelPayload(order, 'Sfax', 'order_total');
+    const query = vi.fn().mockResolvedValue({ rows: [] });
+    query.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({
+      rows: [
+        { order_id: 'first', payload },
+        { order_id: 'second', payload }
+      ]
+    });
+    const post = vi.fn().mockResolvedValue(response);
+    return {
+      query,
+      post,
+      service: new BoxlyService({ query } as unknown as DatabaseService, config(), {
+        post
+      } as unknown as BoxlyClient)
+    };
+  }
+  it('uses per-item indices (not response order) and handles HTTP 207-style partial errors', async () => {
+    const { query, post, service } = batch({
+      total: 2,
+      created: 1,
+      errors: 1,
+      results: [
+        { index: 1, statut: 'erreur', errors: { cod: ['private error'] } },
+        { index: 0, statut: 'cree', reference: 'BX1000251', cod: '45.50' }
+      ]
+    });
+    await service.tick();
+    expect(post).toHaveBeenCalledWith('creer-lot', {
+      colis: [
+        parcelPayload(order, 'Sfax', 'order_total'),
+        parcelPayload(order, 'Sfax', 'order_total')
+      ]
+    });
+    expect(query.mock.calls[2]?.[1]).toEqual(['first', 'created', 'BX1000251', null]);
+    expect(query.mock.calls[3]?.[1]).toEqual(['second', 'uncertain', null, 'batch_validation']);
+    await service.tick();
+    expect(post).toHaveBeenCalledOnce();
+  });
+  it('rejects duplicate indices and never guesses which order got the reference', async () => {
+    const { query, service } = batch({
+      total: 2,
+      created: 2,
+      errors: 0,
+      results: [
+        { index: 0, statut: 'cree', reference: 'BX1', cod: '45.50' },
+        { index: 0, statut: 'cree', reference: 'BX2', cod: '45.50' }
+      ]
+    });
+    await service.tick();
+    expect(query.mock.calls[2]?.[1]).toEqual(['first', 'uncertain', null, 'batch_uncertain']);
+    expect(query.mock.calls[3]?.[1]).toEqual(['second', 'uncertain', null, 'batch_uncertain']);
   });
 });
 
@@ -147,7 +262,13 @@ describe('durable Boxly worker', () => {
     const { query, service } = worker();
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"success":true}')));
     await service.tick();
-    expect(query.mock.calls[2]?.[1]).toEqual([order.id, 'uncertain', null, null, 'invalid_response']);
+    expect(query.mock.calls[2]?.[1]).toEqual([
+      order.id,
+      'uncertain',
+      null,
+      null,
+      'invalid_response'
+    ]);
   });
   it('aborts timed-out calls and does not leak exception text', async () => {
     vi.useFakeTimers();
@@ -220,6 +341,28 @@ describe('order confirmation coupling', () => {
     query.mockResolvedValueOnce({ rows: [{ order_id: order.id }] });
     await expect(service.updateStatus(order.id, 'cancelled', 'actor')).rejects.toThrow(
       'Colis Boxly'
+    );
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+  it('permits local restocking only when the shipment cancellation guard finds no active shipment', async () => {
+    const { service, query } = setup({ ...order, status: 'confirmed' });
+    query
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ ...order, status: 'cancelled' }] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ variant_id: 'variant', quantity: 2 }] });
+    await service.updateStatus(order.id, 'cancelled', 'actor');
+    expect(query.mock.calls[1]?.[0]).toContain("cancellation_state IS DISTINCT FROM 'confirmed'");
+    expect(query).toHaveBeenCalledWith(
+      'UPDATE product_variants SET stock_quantity=stock_quantity+$2,updated_at=now() WHERE id=$1',
+      ['variant', 2]
+    );
+  });
+  it('blocks preparation while a carrier cancellation is underway', async () => {
+    const { service, query } = setup({ ...order, status: 'confirmed' });
+    query.mockResolvedValueOnce({ rows: [{ order_id: order.id }] });
+    await expect(service.updateStatus(order.id, 'preparing', 'actor')).rejects.toThrow(
+      'Annulation Boxly'
     );
     expect(query).toHaveBeenCalledTimes(2);
   });

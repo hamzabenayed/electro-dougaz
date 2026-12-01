@@ -19,6 +19,7 @@ import type {
 } from './orders.dto.js';
 import { reportDates } from './reporting.service.js';
 import { BoxlyService } from './boxly.service.js';
+import type { BoxlyParcelOptions } from '@electro/contracts';
 
 interface VariantRow {
   id: string;
@@ -353,7 +354,13 @@ export class OrdersService {
       boxly: await this.boxly?.detail(id)
     };
   }
-  async updateStatus(id: string, next: string, actorId: string, deliveryCity?: string) {
+  async updateStatus(
+    id: string,
+    next: string,
+    actorId: string,
+    deliveryCity?: string,
+    boxlyOptions?: BoxlyParcelOptions
+  ) {
     return this.database.transaction(async (client) => {
       const result = await client.query<OrderRow>('SELECT * FROM orders WHERE id=$1 FOR UPDATE', [
         id
@@ -362,9 +369,19 @@ export class OrdersService {
       if (!order) throw new NotFoundException('Commande introuvable');
       if (!(allowed[order.status] ?? []).includes(next))
         throw new ConflictException(`Transition ${order.status} vers ${next} interdite`);
+      if (next !== 'cancelled' && next !== 'confirmed' && this.boxly) {
+        const cancellation = await client.query(
+          'SELECT order_id FROM boxly_shipments WHERE order_id=$1 AND cancellation_state IS NOT NULL',
+          [id]
+        );
+        if (cancellation.rows.length)
+          throw new ConflictException(
+            'Annulation Boxly engagée : vérifiez le colis avant toute progression de commande.'
+          );
+      }
       if (next === 'cancelled' && this.boxly) {
         const shipment = await client.query(
-          'SELECT order_id FROM boxly_shipments WHERE order_id=$1',
+          "SELECT order_id FROM boxly_shipments WHERE order_id=$1 AND cancellation_state IS DISTINCT FROM 'confirmed'",
           [id]
         );
         if (shipment.rows.length)
@@ -373,7 +390,7 @@ export class OrdersService {
           );
       }
       if (next === 'confirmed' && this.boxly?.enabled) {
-        await this.boxly.enqueue(client, order, deliveryCity ?? '', actorId);
+        await this.boxly.enqueue(client, order, deliveryCity ?? '', actorId, boxlyOptions);
       }
       const updated = (
         await client.query<OrderRow>(

@@ -1,3 +1,5 @@
+import type { BoxlyCreationPayload, BoxlyTracking } from '@electro/contracts';
+
 export interface ApiOrder {
   boxly?: {
     enabled: boolean;
@@ -10,6 +12,10 @@ export interface ApiOrder {
       city: string;
       cod: string;
       updatedAt: string;
+      submittedPayload?: BoxlyCreationPayload;
+      tracking?: BoxlyTracking | null;
+      syncedAt?: string | null;
+      cancellationState?: 'requested' | 'confirmed' | 'uncertain' | null;
     };
   };
   history?: Array<{ status: string; at: string }>;
