@@ -4,6 +4,12 @@ export function validateEnvironment(environment: Record<string, unknown>): Recor
     if (typeof environment[key] !== 'string' || !environment[key])
       throw new Error(`${key} is required`);
   const port = Number(environment.API_PORT ?? 4000);
+  if (environment.BOXLY_ENABLED === 'true') {
+    if (typeof environment.BOXLY_API_KEY !== 'string' || !environment.BOXLY_API_KEY.trim())
+      throw new Error('BOXLY_API_KEY is required when Boxly is enabled');
+    if (!['order_total', 'subtotal'].includes(String(environment.BOXLY_COD_MODE)))
+      throw new Error('Confirm BOXLY_COD_MODE with Boxly: order_total or subtotal');
+  }
   if (!Number.isInteger(port) || port < 1 || port > 65_535)
     throw new Error('API_PORT must be a valid TCP port');
   const delivery = Number(environment.DELIVERY_FEE_MILLIMES ?? 8000);

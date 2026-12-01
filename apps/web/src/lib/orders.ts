@@ -1,4 +1,17 @@
 export interface ApiOrder {
+  boxly?: {
+    enabled: boolean;
+    codMode: string;
+    shipment: null | {
+      state: 'queued' | 'submitting' | 'created' | 'uncertain';
+      reference: string | null;
+      carrierStatus: string | null;
+      errorCode: string | null;
+      city: string;
+      cod: string;
+      updatedAt: string;
+    };
+  };
   history?: Array<{ status: string; at: string }>;
   id: string;
   reference: string;

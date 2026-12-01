@@ -5,6 +5,7 @@ import { adminRequest } from '../lib/admin-api';
 import { formatMillimes } from '../lib/api';
 import { orderLabels, orderTransitions, type ApiOrder } from '../lib/orders';
 import { AdminIcon } from './admin-icon';
+import { AdminBoxly } from './admin-boxly';
 import { AdminOrderFinance } from './admin-order-finance';
 import { AdminDeliveryNotes } from './admin-delivery-notes';
 import { AdminPageHeader, AdminLoading, StatusBadge } from './admin-ui';
@@ -236,6 +237,7 @@ export function AdminOrders() {
 }
 
 export function AdminOrderDetail({ id }: Readonly<{ id: string }>) {
+  const [deliveryCity, setDeliveryCity] = useState('');
   const [order, setOrder] = useState<ApiOrder>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -254,7 +256,10 @@ export function AdminOrderDetail({ id }: Readonly<{ id: string }>) {
     try {
       await adminRequest<ApiOrder>(`/admin/orders/${id}/status`, {
         method: 'PATCH',
-        body: JSON.stringify({ status })
+        body: JSON.stringify({
+          status,
+          ...(status === 'confirmed' ? { deliveryCity: deliveryCity.trim() || undefined } : {})
+        })
       });
       setOrder(await adminRequest<ApiOrder>(`/admin/orders/${id}`));
       setSaved(true);
@@ -294,6 +299,20 @@ export function AdminOrderDetail({ id }: Readonly<{ id: string }>) {
               Statut enregistré.
             </p>
           ) : null}
+          <AdminBoxly
+            order={order}
+            city={deliveryCity}
+            setCity={setDeliveryCity}
+            busy={busy}
+            refresh={() => {
+              setBusy(true);
+              setError('');
+              void adminRequest<ApiOrder>(`/admin/orders/${id}`)
+                .then(setOrder)
+                .catch(() => setError('Actualisation Boxly impossible. Réessayez.'))
+                .finally(() => setBusy(false));
+            }}
+          />
           <div className="admin-order-grid">
             <section className="admin-panel admin-order-items">
               <header>
@@ -317,7 +336,13 @@ export function AdminOrderDetail({ id }: Readonly<{ id: string }>) {
                     className={
                       status === 'cancelled' ? 'admin-danger-button' : 'admin-primary-button'
                     }
-                    disabled={busy}
+                    disabled={
+                      busy ||
+                      (status === 'confirmed' &&
+                        Boolean(order.boxly?.enabled) &&
+                        deliveryCity.trim().length < 2) ||
+                      (status === 'cancelled' && Boolean(order.boxly?.shipment))
+                    }
                     onClick={() => {
                       if (
                         status === 'cancelled' &&

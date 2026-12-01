@@ -4,7 +4,8 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
-  HttpException
+  HttpException,
+  Optional
 } from '@nestjs/common';
 import { SettingsService } from '../settings/settings.service.js';
 import { normalizePhone } from './phone.js';
@@ -17,6 +18,7 @@ import type {
   DeliveryNotesDto
 } from './orders.dto.js';
 import { reportDates } from './reporting.service.js';
+import { BoxlyService } from './boxly.service.js';
 
 interface VariantRow {
   id: string;
@@ -77,7 +79,8 @@ const allowed: Record<string, string[]> = {
 export class OrdersService {
   constructor(
     private readonly database: DatabaseService,
-    private readonly settings: SettingsService
+    private readonly settings: SettingsService,
+    @Optional() private readonly boxly?: BoxlyService
   ) {}
   async options() {
     const { deliveryMillimes, deliveryEstimate } = await this.settings.publicSettings();
@@ -343,9 +346,14 @@ export class OrdersService {
       'SELECT to_status AS status,created_at AS at FROM order_status_history WHERE order_id=$1 ORDER BY created_at,id',
       [id]
     );
-    return { ...mapOrder(row), items: items.rows, history: history.rows };
+    return {
+      ...mapOrder(row),
+      items: items.rows,
+      history: history.rows,
+      boxly: await this.boxly?.detail(id)
+    };
   }
-  async updateStatus(id: string, next: string, actorId: string) {
+  async updateStatus(id: string, next: string, actorId: string, deliveryCity?: string) {
     return this.database.transaction(async (client) => {
       const result = await client.query<OrderRow>('SELECT * FROM orders WHERE id=$1 FOR UPDATE', [
         id
@@ -354,6 +362,19 @@ export class OrdersService {
       if (!order) throw new NotFoundException('Commande introuvable');
       if (!(allowed[order.status] ?? []).includes(next))
         throw new ConflictException(`Transition ${order.status} vers ${next} interdite`);
+      if (next === 'cancelled' && this.boxly) {
+        const shipment = await client.query(
+          'SELECT order_id FROM boxly_shipments WHERE order_id=$1',
+          [id]
+        );
+        if (shipment.rows.length)
+          throw new ConflictException(
+            'Colis Boxly existant : réconciliez son annulation avec le transporteur avant de restituer le stock.'
+          );
+      }
+      if (next === 'confirmed' && this.boxly?.enabled) {
+        await this.boxly.enqueue(client, order, deliveryCity ?? '', actorId);
+      }
       const updated = (
         await client.query<OrderRow>(
           'UPDATE orders SET status=$2,updated_at=now() WHERE id=$1 RETURNING *',

@@ -82,6 +82,6 @@ export class OrdersController {
     @Body() body: UpdateOrderStatusDto,
     @Req() request: AuthenticatedRequest
   ) {
-    return this.orders.updateStatus(id, body.status, request.admin!.id);
+    return this.orders.updateStatus(id, body.status, request.admin!.id, body.deliveryCity);
   }
 }

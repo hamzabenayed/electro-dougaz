@@ -610,3 +610,23 @@ The homepage promotion grid uses a padded, bounded responsive panel and shows up
 Checks: `pnpm --filter @electro/web test`, `pnpm --filter @electro/web build`, then
 `pnpm --filter @electro/web exec playwright test e2e/hero-promotions.spec.ts`.
 Browser checks use the synthetic catalogue, not the production database.
+## Boxly parcel creation (API v1)
+
+Opt-in backend integration: confirming a COD order atomically queues one Boxly parcel. The admin supplies the **city/locality** (not inferred from the governorate) and reviews the saved name, phone and street address. Existing confirmed orders are not backfilled. Current scope is one standard parcel, `fragile=false`, `ouvrable=false`, `type=livraison`; special handling and multiple packages are not supported yet.
+
+Deployment order:
+1. Back up the database and run `pnpm db:migrate` against the intended database. Migration: `apps/shared/migrations/20261201010000_boxly_shipments.sql`.
+2. Deploy the API and frontend with `BOXLY_ENABLED=false`.
+3. Confirm with Boxly that COD uses TND and whether the customer delivery charge belongs in COD. Set backend-only `BOXLY_COD_MODE=order_total` (includes delivery) or `subtotal` (excludes delivery). No implicit default.
+4. Add `BOXLY_API_KEY` through the API host's secret environment settings, then set `BOXLY_ENABLED=true` and restart. Never use a `NEXT_PUBLIC_` variable, commit credentials, or paste keys into chat.
+5. With Boxly's permission, confirm a designated test order with a valid city and verify one BX parcel in their dashboard. This is a real creation unless Boxly supplies sandbox credentials; no live parcels were created during development tests.
+
+The API process claims one queued parcel every 15 seconds with PostgreSQL row locking. The POST goes only to `https://delivery.boxly.tn/api/v1/colis/creer`, has a 15-second timeout, and refuses redirects. An always-running API is needed for timely processing: free Render sleep delays queued work. Queued records survive restarts. Refresh the admin order to see the result.
+
+Successful responses save the BX reference and initial carrier status, without marking the order shipped or changing payment/stock. Carrier tracking, cancellations, label generation and remittances are **not implemented** in this first phase.
+
+Safety: there is one shipment row per order and **no automatic resend**. HTTP errors, timeouts or malformed responses become `uncertain`. A process interrupted during submission is flagged after five minutes. Check Boxly's dashboard/support before any reconciliation; do not create a replacement order or delete the shipment row to retry. An operator must reconcile uncertain outcomes with the carrier; there is not yet a self-service reconciliation UI. Local order cancellation is blocked whenever a shipment row exists (even if integration is disabled), preventing stock restoration while a parcel might be active. Resolve carrier cancellation and physical stock state before any controlled administrative repair.
+
+Shipment snapshots contain delivery PII in the private database; restrict database access/backups and apply the store's retention policy. API keys, carrier response bodies and customer payloads are never logged. Only authenticated order detail exposes shipment metadata. No customer-facing Boxly API calls occur.
+
+Tests: `pnpm --filter @electro/api test`, `pnpm --filter @electro/web exec vitest run src/components/admin-boxly.test.tsx`, and (after a web build) `pnpm --filter @electro/web exec playwright test e2e/admin-boxly.spec.ts`. The mocked tests cover field mapping, currency conversion, configuration, enqueue, duplicate confirmation, cancellation protection, response validation/COD mismatches and network/HTTP failure outcomes. Browser tests cover confirmation and uncertain-result refresh at 360px/1440px in light/dark themes. Real carrier contract and database concurrency verification remain deployment checks.

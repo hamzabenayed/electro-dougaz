@@ -96,6 +96,11 @@ export class DeliveryNotesDto {
   status?: string;
 }
 export class UpdateOrderStatusDto {
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
+  deliveryCity?: string;
   @IsIn([
     'confirmed',
     'preparing',
