@@ -143,6 +143,22 @@ describe('Boxly operations and response boundaries', () => {
     await expect(service.sync('order-id')).rejects.toThrow('Référence');
     expect(post).not.toHaveBeenCalled();
   });
+  it('returns safe bordereau diagnostics without retrying or changing a shipment', async () => {
+    const { service, post, query, txQuery, apply } = setup();
+    post.mockResolvedValue({ reference: shipment.reference, format: 'pdf', poids: '1.2' });
+    await expect(service.label('order-id')).rejects.toThrow(
+      /poids; attendu : positive_number; reçu : string/
+    );
+    expect(post).toHaveBeenCalledOnce();
+    expect(post).toHaveBeenCalledWith('bordereau', {
+      reference: shipment.reference,
+      format: 'pdf'
+    });
+    expect(query).toHaveBeenCalledOnce();
+    expect(query.mock.calls[0]?.[0]).toMatch(/^SELECT /);
+    expect(txQuery).not.toHaveBeenCalled();
+    expect(apply).not.toHaveBeenCalled();
+  });
 });
 
 describe('safe carrier cancellation', () => {

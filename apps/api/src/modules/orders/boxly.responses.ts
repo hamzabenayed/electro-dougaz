@@ -45,8 +45,62 @@ export function trackingResponse(value: unknown, reference: string): BoxlyTracki
   return result;
 }
 
+type ParcelField = keyof BoxlyParcelRecord | 'response';
+type ParcelExpectation =
+  | 'object'
+  | 'BX_reference'
+  | 'string_max_4000'
+  | 'status_code'
+  | 'nonnegative_decimal_max_3_places'
+  | 'positive_number'
+  | 'positive_safe_integer'
+  | 'boolean'
+  | 'livraison_or_echange_or_retour'
+  | 'pdf_or_image'
+  | 'matching_order_reference'
+  | 'matching_requested_format';
+type InvalidParcel = (field: ParcelField, expected: ParcelExpectation, value: unknown) => never;
+
+// Only code-owned field/rule names and coarse types may enter an error response.
+// Never serialize carrier values, object keys, reference IDs or nested errors.
+const invalidBordereau: InvalidParcel = (field, expected, value) => {
+  const received =
+    value === undefined
+      ? 'missing'
+      : value === null
+        ? 'null'
+        : Array.isArray(value)
+          ? 'array'
+          : typeof value;
+  throw new BadGatewayException({
+    statusCode: 502,
+    error: 'Bad Gateway',
+    code: 'BOXLY_BORDEREAU_INVALID',
+    message: `Réponse Boxly incomplète ou incohérente (bordereau : ${field}; attendu : ${expected}; reçu : ${received}).`,
+    diagnostic: { endpoint: 'bordereau', field, expected, received }
+  });
+};
+
+export function bordereauResponse(
+  value: unknown,
+  reference: string,
+  format: 'pdf' | 'image'
+): BoxlyParcelRecord {
+  const data = parseParcel(value, invalidBordereau);
+  if (data.reference !== reference)
+    return invalidBordereau('reference', 'matching_order_reference', data.reference);
+  if (data.format !== format)
+    return invalidBordereau('format', 'matching_requested_format', data.format);
+  return data;
+}
+
 export function parcelResponse(value: unknown): BoxlyParcelRecord {
-  if (!isRecord(value) || !isReference(value.reference)) return invalidBoxly();
+  return parseParcel(value, () => invalidBoxly());
+}
+
+function parseParcel(value: unknown, invalid: InvalidParcel): BoxlyParcelRecord {
+  if (!isRecord(value)) return invalid('response', 'object', value);
+  if (!isReference(value.reference)) return invalid('reference', 'BX_reference', value.reference);
   const result: BoxlyParcelRecord = { reference: value.reference };
   const strings = [
     'destinataire_nom',
@@ -62,11 +116,12 @@ export function parcelResponse(value: unknown): BoxlyParcelRecord {
   ] as const;
   for (const key of strings) {
     if (value[key] === undefined || value[key] === null) continue;
-    if (typeof value[key] !== 'string' || value[key].length > 4000) return invalidBoxly();
+    if (typeof value[key] !== 'string' || value[key].length > 4000)
+      return invalid(key, 'string_max_4000', value[key]);
     result[key] = value[key];
   }
   if (value.statut !== undefined) {
-    if (!isStatus(value.statut)) return invalidBoxly();
+    if (!isStatus(value.statut)) return invalid('statut', 'status_code', value.statut);
     result.statut = value.statut;
   }
   if (value.cod !== undefined) {
@@ -75,7 +130,7 @@ export function parcelResponse(value: unknown): BoxlyParcelRecord {
       !/^\d+(\.\d{1,3})?$/.test(String(value.cod)) ||
       !Number.isFinite(Number(value.cod))
     )
-      return invalidBoxly();
+      return invalid('cod', 'nonnegative_decimal_max_3_places', value.cod);
     result.cod = String(value.cod);
   }
   for (const key of ['poids', 'nb_pieces'] as const) {
@@ -86,21 +141,26 @@ export function parcelResponse(value: unknown): BoxlyParcelRecord {
       value[key] <= 0 ||
       (key === 'nb_pieces' && !Number.isSafeInteger(value[key]))
     )
-      return invalidBoxly();
+      return invalid(
+        key,
+        key === 'nb_pieces' ? 'positive_safe_integer' : 'positive_number',
+        value[key]
+      );
     result[key] = value[key];
   }
   for (const key of ['fragile', 'ouvrable'] as const) {
     if (value[key] === undefined || value[key] === null) continue;
-    if (typeof value[key] !== 'boolean') return invalidBoxly();
+    if (typeof value[key] !== 'boolean') return invalid(key, 'boolean', value[key]);
     result[key] = value[key];
   }
   if (value.type !== undefined) {
     if (typeof value.type !== 'string' || !['livraison', 'echange', 'retour'].includes(value.type))
-      return invalidBoxly();
+      return invalid('type', 'livraison_or_echange_or_retour', value.type);
     result.type = value.type as BoxlyParcelRecord['type'];
   }
   if (value.format !== undefined) {
-    if (value.format !== 'pdf' && value.format !== 'image') return invalidBoxly();
+    if (value.format !== 'pdf' && value.format !== 'image')
+      return invalid('format', 'pdf_or_image', value.format);
     result.format = value.format;
   }
   return result;

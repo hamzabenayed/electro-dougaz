@@ -927,6 +927,29 @@ The saved request preview is the exact outbound snapshot, **not proof that every
 
 All four endpoints require admin authentication and return `Cache-Control: private, no-store`. Raw carrier responses/unknown fields are not forwarded. The newly added HTTP client bounds JSON responses to 2 MB. Full Boxly field schemas, supported status enumeration, error schemas, weight units, label-file contract, pagination request, webhooks and idempotency keys remain undocumented in the supplied extract. Unknown valid status codes are retained without guessing store transitions.
 
+#### Safe bordereau diagnostics
+
+If Boxly returns JSON that fails bordereau validation, the authenticated endpoint still returns
+HTTP 502, now with `code: BOXLY_BORDEREAU_INVALID`. Its `message` appears in the existing admin
+error banner, and `diagnostic` contains only the endpoint name, a code-owned field name, the
+expected rule and the received type (`string`, `number`, `object`, `array`, `null`, `missing`,
+etc.). For example: `field: poids`, `expected: positive_number`, `received: string`.
+Only the first rejected field is reported. A correctly typed value can also fail a rule;
+reference/format mismatches are distinguished from missing or malformed fields.
+
+No actual values, parcel/order references, customer details, API keys, unknown field names or
+raw carrier responses are included or logged. Validation remains strict: this diagnostic does
+not guess a mapping, coerce types, recreate parcels or change shipment/payment/order state.
+Other carrier endpoints retain their generic validation errors. Network failures, non-2xx
+carrier responses and non-JSON bodies still use the existing generic transport error.
+
+Deploy/restart the updated **API only**, then click **Consulter les données du bordereau** again.
+Share the new banner or the `diagnostic` object from the Network response to identify the exact
+contract mismatch. No new environment variable, migration or frontend deployment is required.
+Tests in `boxly.bordereau.test.ts` and `boxly.operations.test.ts` cover field/type/rule failures,
+privacy, unchanged accepted responses and a read-only request without retry. No live Boxly
+credentials or customer parcels are used by these tests.
+
 `/auth`, `/key/generate`, `/key/revoke` are intentionally **not exposed in the order UI or run automatically**. The existing API key is already provisioned through the host's secret settings; generating/revoking a key invalidates it. Handle key lifecycle through Boxly and update/restart every API instance deliberately. No Boxly username/password is stored by this integration. No additional environment variables are required for the operational endpoints.
 
 Shipment snapshots and parcel lookups contain delivery PII; restrict admin/database access and backups, and apply the store's retention policy. API keys, carrier response bodies and customer payloads are never logged. No customer-facing Boxly API calls occur, and no data is stored in browser local storage by these controls.

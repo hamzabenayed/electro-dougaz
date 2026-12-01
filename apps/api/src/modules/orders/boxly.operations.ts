@@ -8,7 +8,12 @@ import type { BoxlyParcelList } from '@electro/contracts';
 import { DatabaseService } from '../../database/database.service.js';
 import { BoxlyClient, isRecord, isReference } from './boxly.client.js';
 import { BoxlyTrackingService } from './boxly.tracking.js';
-import { invalidBoxly, parcelResponse, trackingResponse } from './boxly.responses.js';
+import {
+  bordereauResponse,
+  invalidBoxly,
+  parcelResponse,
+  trackingResponse
+} from './boxly.responses.js';
 import type { BoxlyListDto } from './boxly.operations.dto.js';
 
 interface Shipment {
@@ -88,12 +93,12 @@ export class BoxlyOperations {
 
   async label(id: string, format: 'pdf' | 'image' = 'pdf') {
     const shipment = await this.shipment(id);
-    const data = parcelResponse(
-      await this.client.post('bordereau', { reference: shipment.reference, format })
-    );
-    if (data.reference !== shipment.reference || data.format !== format) return invalidBoxly();
     // The supplied contract returns JSON data, not a PDF/image or a documented label URL.
-    return data;
+    return bordereauResponse(
+      await this.client.post('bordereau', { reference: shipment.reference, format }),
+      shipment.reference,
+      format
+    );
   }
 
   async cancel(id: string, actor: string, raison?: string) {
