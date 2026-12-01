@@ -25,9 +25,6 @@ export interface CartLine extends CartProduct {
 }
 
 interface CartContextValue {
-  isOpen: boolean;
-  openCart: () => void;
-  closeCart: () => void;
   lines: CartLine[];
   hydrated: boolean;
   count: number;
@@ -39,6 +36,11 @@ interface CartContextValue {
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
+const DrawerContext = createContext<{
+  isOpen: boolean;
+  openCart: () => void;
+  closeCart: () => void;
+} | null>(null);
 const storageKey = 'electro-dougaz-cart-v2';
 
 export function restoreCart(value: unknown): CartLine[] {
@@ -94,9 +96,6 @@ export function remainingQuantity(product: CartProduct, lines: CartLine[]): numb
 }
 
 export function CartProvider({ children }: Readonly<{ children: ReactNode }>) {
-  const [isOpen, setIsOpen] = useState(false);
-  const openCart = useCallback(() => setIsOpen(true), []);
-  const closeCart = useCallback(() => setIsOpen(false), []);
   const [lines, setLines] = useState<CartLine[]>([]);
   const [hydrated, setHydrated] = useState(false);
 
@@ -105,21 +104,22 @@ export function CartProvider({ children }: Readonly<{ children: ReactNode }>) {
       const stored = window.localStorage.getItem(storageKey);
       if (stored) setLines(restoreCart(JSON.parse(stored)));
     } catch {
-      window.localStorage.removeItem(storageKey);
+      // Blocked/full storage must not break shopping; keep an in-memory cart.
     } finally {
       setHydrated(true);
     }
   }, []);
 
   useEffect(() => {
-    if (hydrated) window.localStorage.setItem(storageKey, JSON.stringify(lines));
+    try {
+      if (hydrated) window.localStorage.setItem(storageKey, JSON.stringify(lines));
+    } catch {
+      /* Storage is optional. */
+    }
   }, [hydrated, lines]);
 
   const value = useMemo<CartContextValue>(
     () => ({
-      isOpen,
-      openCart,
-      closeCart,
       lines,
       hydrated,
       count: lines.reduce((sum, line) => sum + line.quantity, 0),
@@ -154,10 +154,27 @@ export function CartProvider({ children }: Readonly<{ children: ReactNode }>) {
       remove: (id) => setLines((current) => current.filter((line) => line.id !== id)),
       clear: () => setLines([])
     }),
-    [hydrated, lines, isOpen, openCart, closeCart]
+    [hydrated, lines]
   );
 
-  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
+  return (
+    <CartContext.Provider value={value}>
+      <DrawerProvider>{children}</DrawerProvider>
+    </CartContext.Provider>
+  );
+}
+
+function DrawerProvider({ children }: { children: ReactNode }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const openCart = useCallback(() => setIsOpen(true), []);
+  const closeCart = useCallback(() => setIsOpen(false), []);
+  const value = useMemo(() => ({ isOpen, openCart, closeCart }), [isOpen, openCart, closeCart]);
+  return <DrawerContext.Provider value={value}>{children}</DrawerContext.Provider>;
+}
+export function useCartDrawer() {
+  const value = useContext(DrawerContext);
+  if (!value) throw new Error('useCartDrawer must be used inside CartProvider');
+  return value;
 }
 
 export function useCart(): CartContextValue {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { CatalogProduct } from '../lib/catalog';
 import { ProductImage } from './product-image';
@@ -13,6 +13,16 @@ export function HeroPromotions({ products }: { products: readonly CatalogProduct
   const [focused, setFocused] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(true);
   const [hidden, setHidden] = useState(false);
+  const region = useRef<HTMLElement>(null);
+  const [inView, setInView] = useState(true);
+  useEffect(() => {
+    if (!region.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) =>
+      setInView(Boolean(entry?.isIntersecting))
+    );
+    observer.observe(region.current);
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
     const update = () => setReducedMotion(preference.matches);
@@ -27,13 +37,14 @@ export function HeroPromotions({ products }: { products: readonly CatalogProduct
     };
   }, []);
   useEffect(() => {
-    if (products.length < 2 || paused || hovered || focused || reducedMotion || hidden) return;
+    if (products.length < 2 || paused || hovered || focused || reducedMotion || hidden || !inView)
+      return;
     const timer = window.setInterval(
       () => setActive((index) => (index + 1) % products.length),
       6000
     );
     return () => window.clearInterval(timer);
-  }, [products.length, paused, hovered, focused, reducedMotion, hidden]);
+  }, [products.length, paused, hovered, focused, reducedMotion, hidden, inView]);
   if (!products.length) return null;
   const product = products[active % products.length];
   if (!product) return null;
@@ -43,6 +54,7 @@ export function HeroPromotions({ products }: { products: readonly CatalogProduct
   };
   return (
     <section
+      ref={region}
       className="hero-offers"
       aria-label="Promotions à découvrir"
       aria-roledescription="carrousel"
@@ -70,7 +82,13 @@ export function HeroPromotions({ products }: { products: readonly CatalogProduct
             BON PLAN
           </span>
           <div className="hero-offer-product" key={product.id}>
-            <ProductImage slug={product.slug} name={product.name} imageId={product.imageId} eager />
+            <ProductImage
+              slug={product.slug}
+              name={product.name}
+              imageId={product.imageId}
+              eager
+              sizes="(max-width: 700px) 90vw, 480px"
+            />
           </div>
           <ProductPromotion price={product.price} oldPrice={product.oldPrice} />
           <span className="hero-offer-stock">

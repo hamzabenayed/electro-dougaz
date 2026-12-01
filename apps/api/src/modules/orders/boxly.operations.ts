@@ -7,6 +7,7 @@ import {
 import type { BoxlyParcelList } from '@electro/contracts';
 import { DatabaseService } from '../../database/database.service.js';
 import { BoxlyClient, isRecord, isReference } from './boxly.client.js';
+import { BoxlyTrackingService } from './boxly.tracking.js';
 import { invalidBoxly, parcelResponse, trackingResponse } from './boxly.responses.js';
 import type { BoxlyListDto } from './boxly.operations.dto.js';
 
@@ -20,7 +21,8 @@ interface Shipment {
 export class BoxlyOperations {
   constructor(
     private readonly db: DatabaseService,
-    private readonly client: BoxlyClient
+    private readonly client: BoxlyClient,
+    private readonly tracking: BoxlyTrackingService
   ) {}
 
   private async shipment(id: string) {
@@ -43,13 +45,7 @@ export class BoxlyOperations {
       await this.client.post('suivi', { references: [shipment.reference] }),
       shipment.reference
     );
-    await this.db.query(
-      `UPDATE boxly_shipments SET tracking=$2,synced_at=now(),carrier_status=$3
-      WHERE order_id=$1 AND reference=$4`,
-      [id, JSON.stringify(tracking), tracking.statut, shipment.reference]
-    );
-    // A carrier status never implies stock restoration or a payment settlement.
-    return tracking;
+    return this.tracking.apply(id, tracking);
   }
 
   async list(filters: BoxlyListDto): Promise<BoxlyParcelList> {

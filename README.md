@@ -1,5 +1,57 @@
 # Electro Dougaz
 
+## Security dependency maintenance (2026-12-01)
+
+The security update keeps the existing framework major versions: Next.js **16.4.6**,
+Fastify **5.12.8**, NestJS core/common/Fastify adapter/testing **11.2.12**, Swagger
+**11.4.8**, and `@fastify/static` **10.1.12**. The matching adapter is important:
+updating only the direct Fastify dependency can leave Nest running an older nested copy.
+The updated Swagger/static packages bring patched YAML and glob dependencies without
+forcing incompatible versions through global overrides.
+
+Development tooling uses ESLint **10.16.0**, TypeScript ESLint **8.74.0**, and
+`cross-spawn` **7.1.2** in the lockfile. Nest CLI 11 still pins an affected glob, so `pnpm-workspace.yaml` has a
+temporary **CLI-only** override to glob **14.0.7**. Remove it when Nest CLI adopts
+glob >=14.0.6; do not broaden it to every dependency. `cli-glob.test.ts` checks the
+synchronous discovery/exclusion API used by the CLI, alongside the API build check.
+
+Background: [Next.js November security release](https://nextjs.org/blog/november-2026-security-release)
+and [Fastify validation fixes](https://github.com/fastify/fastify/releases/tag/v5.12.2).
+Do not suppress the build security warning or treat a successful build as a security audit.
+
+Use the committed lockfile on deployment (`pnpm install --frozen-lockfile --prod=false`)
+and rebuild/redeploy **both API and frontend**. This dependency update requires no new
+database migration, environment variable, API key rotation, or customer-data change.
+An older deployed bundle stays vulnerable until it is replaced; updating the repository
+alone does not patch a running server.
+
+Validation commands:
+
+```sh
+pnpm audit
+pnpm audit --prod
+pnpm --filter @electro/api test
+pnpm --filter @electro/api build
+pnpm --filter @electro/api lint
+pnpm --filter @electro/api typecheck
+pnpm --filter @electro/web test
+pnpm --filter @electro/web build
+pnpm --filter @electro/web lint
+pnpm --filter @electro/web exec playwright test e2e/admin-boxly.spec.ts e2e/shopping-features.spec.ts e2e/product-photos.spec.ts
+```
+
+`apps/api/test/framework-security.test.ts` exercises the actual Nest Fastify adapter
+with in-memory requests: deny-all boolean schemas, async-validated payload preservation,
+case-insensitive header dependencies, and malformed-URL isolation from a protected fallback.
+The Boxly tracking response table passes complete arrays to the validator (rather than
+letting parameterized tests spread arrays into individual arguments).
+Browser checks use synthetic fixtures, not production orders, payments, or carrier accounts.
+Verified on 2026-12-01: full and production-only audits report no known vulnerabilities;
+frozen-lockfile installation, both builds and lints, API type checking, 147 API tests,
+102 web tests, and the 21 browser checks above pass. Next.js builds without the previous
+security warning. These are local checks, not confirmation of a production deployment.
+Repeat dependency audits regularly: a clean result only covers advisories known at that time.
+
 ## Sales, promotions and cash-on-delivery management
 
 Admin layout standard: report fields use intrinsic-height labels and 46px controls; helper text
@@ -99,6 +151,92 @@ public/logo/            client-provided source logo assets
 ```
 
 Database schema changes must always be added to `apps/shared/migrations`. Sensitive data, payment credentials, and production secrets must never be committed.
+
+## Storefront performance improvements (December 2026)
+
+- **Responsive product photos:** public media accepts `width=96|320|640|960|1600` and returns
+  proportionate WebP images without enlargement. Cards, search thumbnails and galleries advertise
+  their display sizes. Missing local images use a sub-1 KB SVG instead of the 745 KB logo.
+  Image work is limited to two concurrent operations and 32 pending unique requests per API
+  process, with a 32 MiB LRU cache and coalesced identical requests. An overloaded queue returns
+  `503`; failed transforms are not cached. Memory caches are not shared across instances.
+- **Safe revalidation:** public catalogue JSON and images use ETags and
+  `public, no-cache, must-revalidate`. Database visibility and current catalogue data are checked
+  before returning `304`; this saves unchanged response bytes, not database queries. Deleted,
+  draft and hidden media do not bypass access checks. Admin responses remain private/no-store.
+  Browser public reads revalidate; server-rendered and order/admin requests remain no-store.
+- **Smaller catalogue responses:** `GET /products?view=summary` omits full descriptions,
+  specifications and variant lists, includes the selected variant, one image and `variantCount`,
+  and preserves pricing, filtering and SKU-selection semantics. Search requests six products,
+  catalogue pages 24, and the homepage only eight products per feed (previously up to 100 for
+  promotions). Homepage promotion rotation therefore samples that smaller feed. Product detail
+  still fetches the complete record; multiple-variant cards still lead to variant selection.
+- **Faster interaction:** product recommendations stream separately from the purchase controls;
+  slow accessories no longer block the whole product page. Admin CSS loads only on admin routes.
+  Cart drawer visibility no longer rerenders all cart-data consumers, optional browser storage
+  failures keep the in-memory cart usable, and cart/checkout wait for cart hydration. Hero rotation
+  pauses offscreen as well as in hidden tabs and with reduced-motion preferences. Currency
+  formatters are reused. API calls have a 15-second deadline and preserve caller cancellation;
+  mutations are never automatically retried because a timed-out checkout may already have succeeded.
+- **Proxy:** the supplied Nginx configuration enables gzip for compressible content, bounds
+  upstream timeouts and disables web response buffering for streamed pages. It takes effect only
+  where that Nginx configuration is deployed, not automatically on Netlify or Render.
+
+### Deployment and search indexes
+
+Back up the intended database, then run `pnpm db:migrate` to apply the new centralized migration
+`apps/shared/migrations/20261201050000_catalog_search_indexes.sql`. Earlier Boxly migrations do
+not include these indexes. The migration enables PostgreSQL `pg_trgm` and adds partial GIN
+indexes for public product/category names, descriptions and active variant names/SKUs. The
+migration account must be allowed to install the extension. Indexes add storage/write overhead;
+these are transactional, non-concurrent index builds, so schedule a quiet window on a large
+catalogue. Short/common searches may still appropriately use sequential scans.
+
+Deploy the API **before** the frontend, because the new frontend sends the `view=summary` query
+parameter. Rebuild both services, then smoke-test search, photos, variants, cart and checkout.
+No production database or deployment is changed by the local verification suite. Admin access,
+payment rules and delivery workflows are unchanged by this performance update.
+
+### Optional real-user measurements
+
+Monitoring is **off by default**. To enable it, set both frontend-host variables
+`NEXT_PUBLIC_PERFORMANCE_MONITORING=true` (requires a frontend rebuild) and
+`PERFORMANCE_METRICS_ENABLED=true` (server runtime). The built-in Web Vitals hook samples 10%
+of documents and sends at most ten LCP/INP/CLS/FCP/TTFB updates per sampled document. Do Not Track
+and Global Privacy Control opt out. Only an allowlisted route family, mobile/desktop class,
+metric name and numeric value are submitted: no customer IDs, paths, queries, cookies or
+referrers. Admin route families are excluded. Hosting access logs have their own retention
+policy and are not controlled by this collector.
+
+The same-origin `/performance` endpoint rejects unexpected fields and bodies above 512 bytes,
+has a best-effort 120-request/minute **per-process** cap and logs sanitized `storefront.vital`
+events. It is not a durable analytics database, distributed rate limiter or unique-visitor
+counter. Verify that proxy/public origins match before enabling it; inspect host logs and set
+retention/access controls. Metrics can update more than once, so do not treat log rows as visits.
+
+### Verification and limits
+
+The production storefront CSS decreased from 100,147 to 69,185 uncompressed bytes (about 31%),
+or 19,034 to 14,102 bytes with gzip (about 26%); admin styling remains available on admin routes.
+Verified locally: 195 API tests (including 12 real PostgreSQL cases), 117 frontend tests,
+both production builds, lint and type checks, and a final 35-scenario browser pass covering
+cards, hero promotions, search, shopping and the four new performance checks. Browser coverage checks mobile and
+desktop in both themes, a sub-75 KB CSS budget, thumbnail sizing, conditional image responses,
+and purchase controls appearing while a deliberately slow accessory response is pending.
+Unit tests cover cart rerenders/storage failures, cancellation/timeouts, payload validation,
+image cache bounds, visibility checks and summary response semantics.
+
+`test/catalog-performance.integration.test.ts` uses only an explicitly provided localhost
+`TEST_PERFORMANCE_DATABASE_URL`, creates a disposable schema and applies centralized migrations.
+It compares full/summary pricing and payload sizes and checks a selective indexed search on
+3,000 synthetic products. Database integration suites serialize their isolated schema lifecycle
+with an advisory lock because PostgreSQL extensions are database-wide. This proves correctness
+and index usability, not production latency.
+Run API/frontend tests and lint, build both services, then run
+`pnpm --filter @electro/web exec playwright test e2e/storefront-performance.spec.ts`.
+The local checks do not establish a live Lighthouse score or real-device Core Web Vitals.
+Nginx still needs `nginx -t` and streaming/compression checks on the deployment host; no local
+Docker daemon or Nginx runtime was available for that check.
 
 ## Prerequisites
 
@@ -238,7 +376,7 @@ editing the environment file alone does not reset an existing account password.
 3. Select photos in the product editor and save. Reopen the editor to verify persisted thumbnails.
    Published photos appear in listings, the product gallery and the cart. With no uploaded images,
    **public/products/<slug>.jpg** (also .jpeg, .jfif, .png, .webp) remains a local fallback;
-   filenames must use lowercase slugs. Missing fallback images display the shop logo.
+   filenames must use lowercase slugs. Missing fallback images display a lightweight SVG placeholder.
 4. Visit /, /categories/smartphones, /recherche, and the product detail. Drafts and hidden categories are not public.
 5. Add to the cart, enter delivery details at /commande, and choose cash on delivery.
    The API calculates prices and delivery charges; the UI shows the real order reference only after success.
@@ -421,9 +559,10 @@ The API fails startup for an unknown driver, malformed URL or missing Cloudinary
 - Files use authenticated delivery, not public Cloudinary URLs. The existing API reads the bytes
   only after checking product/category visibility (or admin authentication), using a short-lived
   signed download URL that never reaches the browser. Draft/hidden images remain protected; image
-  responses remain `no-store`. This intentionally uses API bandwidth and Cloudinary authenticated
-  downloads (no CDN caching; Cloudinary documents double bandwidth usage for these downloads).
-  Monitor both providers' allowances; this prioritizes existing privacy behavior for the test phase.
+  admin responses remain `no-store`. Public images use mandatory HTTP revalidation and bounded
+  in-process image caching, with a fresh database visibility check even before a `304` response.
+  Cache misses still use API bandwidth and Cloudinary authenticated downloads. Provider download
+  URLs never reach the browser; monitor both providers' allowances.
 - Provider calls have 20-second timeouts, fixed HTTPS destinations, no redirects, bounded download
   size and sanitized errors. Credentials and upstream error bodies are not returned or logged.
 - Content-hash keys and non-overwriting uploads make retries safe. A product-row lock serializes
@@ -577,7 +716,8 @@ suggestions also ignore accents. Cards show images, actual prices/discounts and 
 never stock counts. Arrow keys navigate, Enter chooses, and Escape/outside click dismisses.
 Full results remain available with the existing price, stock, category and promotion filters.
 Requests are aborted on changes/close, stale responses ignored, and requests time out after 10s.
-Categories are cached only for the mounted field; search terms are not saved in browser storage.
+Categories are revalidated when the search field reopens. Public catalogue responses may use the
+browser HTTP cache with mandatory revalidation; search history is not saved in local storage.
 Network errors and empty results have distinct messages. No migration or search service is needed;
 deploy both API and frontend for the expanded category/reference matching.
 Tests: `store-search.test.tsx`, `catalog-search.test.ts`, and `e2e/store-search.spec.ts`.
@@ -612,10 +752,65 @@ Checks: `pnpm --filter @electro/web test`, `pnpm --filter @electro/web build`, t
 Browser checks use the synthetic catalogue, not the production database.
 ## Boxly delivery integration (API v1)
 
+### Ownership and permanent traceability
+
+Boxly owns carrier delivery data and its financial/manifest/support workflows. The shop
+owns sales, preparation and physical stock decisions. We do not duplicate features that
+the supplied API cannot synchronize. Links open the official Boxly dashboard, not invented
+parcel-specific URLs. No new dashboard refresh timer is introduced.
+
+Apply **`20261201040000_boxly_traceability.sql`**, after the earlier Boxly migrations,
+before deploying this code (`pnpm db:migrate` against the intended database). It adds an
+append-only-by-application carrier event archive and an order-history source field. No
+payment records, order records or stored snapshots are deleted. Existing actor-less history
+is labelled `system`, not retrospectively claimed to be Boxly-generated.
+
+- Each validated synchronization archives the previous snapshot's events and newly observed
+  events, deduplicated by order/reference/status/carrier timestamp. Later omissions do not
+  erase earlier observations; distinct conflicting events remain visible. Historical snapshots
+  are imported on their next successful synchronization, not fabricated or recovered from data
+  never received. Stale worker claims and invalid responses cannot add events.
+- The admin **Traçabilité de la commande** combines local status changes, Boxly observations,
+  the linked BX reference and historical money entries, with source, carrier time and archive
+  insertion time (not a reconstructed first observation date for legacy snapshots).
+  The most recent 1,000 archived carrier events are displayed per order;
+  older events remain stored. The latest carrier snapshot remains a separate operational view.
+- Manual `shipped`, `delivered` and `delivery_failed` overrides are blocked for Boxly-linked
+  orders in both UI and API. Preparation, permitted cancellation and physical-return decisions
+  remain local workflows. Unknown Boxly codes are retained without guessing their meaning.
+- Recently delivered/returned orders continue to be checked for **30 days** from their latest
+  local delivery/return event (legacy fallback: order update date), normally **once daily**.
+  This records later carrier events without reopening orders, inventing payment confirmation,
+  or restoring stock. After that window, the existing manual synchronization button can fetch
+  more tracking; this is a refresh, not duplicate data entry.
+- All local financial entries for orders with a Boxly shipment are **read-only**. Existing
+  collection/receipt/refund entries remain visible with their author/date/note. New writes
+  are rejected server-side too, even when the integration is paused. Existing idempotent
+  replays still return their original entry. Non-Boxly order accounting is unchanged.
+- Sales and delivery reports include Boxly orders, but financial totals/balances exclude them.
+  Their financial status reads **Géré dans Boxly — non synchronisé**; missing payment data is
+  not treated as zero collected or an unpaid balance. CSV money columns are explicitly labelled
+  local entries only. Printed Boxly order documents do not infer an outstanding COD balance.
+  Historic local finance is not a live Boxly balance or proof of transfer.
+
+There is **no payment, fee, settlement, manifest or ticket API** in the supplied contract.
+Those activities stay on Boxly; no automatic financial synchronization is claimed. True
+receipt by the shop also cannot be inferred from a delivery status or an ambiguous "paid" label.
+The documented bordereau response is JSON data, not an official printable label file.
+
+Verified locally for this traceability update: **186 API tests** (including 10 isolated
+PostgreSQL integration cases), **108 frontend tests**, and **4 Boxly browser scenarios**
+(360/1440 px, light/dark), plus API/frontend lint and production builds. Integration tests
+apply all centralized migrations in a disposable schema and check archived history,
+terminal follow-up, finance/status write guards and public tracking privacy. No live
+Boxly requests or production database changes are made by these tests. Run the API suite
+with an explicit localhost-only `TEST_BOXLY_DATABASE_URL` to include database cases;
+without it those cases are skipped.
+
 Opt-in backend integration: confirming a COD order atomically queues one Boxly shipment. The admin supplies the **city/locality** (not inferred from the governorate), reviews all 14 API fields, and can provide the second phone, declared weight, piece count, contents, notes, fragile and opening permissions. Existing confirmed orders and historical parcel payloads are not backfilled or resent. Confirmation creates `type=livraison`; exchanges/returns require a separate business workflow and are not inferred from order status.
 
 Deployment order:
-1. Back up the database and run `pnpm db:migrate` against the intended database **before deploying this API**. Required migrations: `apps/shared/migrations/20261201010000_boxly_shipments.sql` and `20261201020000_boxly_operations.sql`. Pushing/deploying does not run migrations automatically. Do not run migrations concurrently.
+1. Back up the database and run `pnpm db:migrate` against the intended database **before deploying this API**. Required migrations: `apps/shared/migrations/20261201010000_boxly_shipments.sql`, `20261201020000_boxly_operations.sql`, `20261201030000_boxly_tracking.sql`, and `20261201040000_boxly_traceability.sql`. Pushing/deploying does not run migrations automatically. Do not run migrations concurrently.
 2. Deploy the API and frontend with `BOXLY_ENABLED=false`.
 3. Confirm with Boxly that COD uses TND and whether the customer delivery charge belongs in COD. Set backend-only `BOXLY_COD_MODE=order_total` (includes delivery) or `subtotal` (excludes delivery). No implicit default.
 4. Add `BOXLY_API_KEY` through the API host's secret environment settings, then set `BOXLY_ENABLED=true` and restart. Never use a `NEXT_PUBLIC_` variable, commit credentials, or paste keys into chat.
@@ -623,7 +818,76 @@ Deployment order:
 
 The API process claims up to 100 queued parcels every 15 seconds with PostgreSQL row locking. A single parcel uses `/colis/creer`; multiple queued parcels use `/colis/creer-lot` with `{ colis: [...] }`. Batch responses, including HTTP 207, are matched by `index`, not response order. Each result is saved independently; duplicate/missing indices, duplicate references, inconsistent totals, or incorrect COD are never treated as verified success. `cree` is a batch outcome, not a delivery status. Calls use only `https://delivery.boxly.tn/api/v1`, POST JSON and a server-only `X-API-Key`, with a 15-second timeout and no redirects. An always-running API is needed for timely processing: free Render sleep delays queued work. Queued records survive restarts.
 
-Successful creation saves the BX reference without marking the order shipped or changing payment/stock. In the admin order, **Actualiser l’envoi** reloads local submission state; **Synchroniser le suivi** calls `/colis/suivi` and stores the validated status, attempts, delivery date and history with a synchronization timestamp. Synchronization is manual, not a webhook or background polling service. It never changes order status or marks COD as collected/received. No remittance endpoint was supplied.
+Successful creation saves the BX reference without marking the order shipped or changing payment/stock. In the admin order, **Actualiser l’envoi** reloads local submission state; **Synchroniser le suivi** calls `/colis/suivi` and uses the same validated reconciliation path as automatic polling. No remittance endpoint was supplied: tracking never marks COD as collected or received.
+
+### Automatic tracking and order status
+
+Apply `20261201030000_boxly_tracking.sql` **before** deploying the API. When
+`BOXLY_ENABLED=true`, tracking defaults to enabled. Optional backend settings:
+`BOXLY_TRACKING_ENABLED=false` pauses polling **and** automatic status changes (including
+manual tracking reconciliation) without disabling parcel creation; `BOXLY_TRACKING_INTERVAL_SECONDS=300`
+sets the normal per-parcel interval (60–86400 seconds). No new key or webhook is needed.
+
+An always-running API checks for due jobs every 30 seconds, including at startup. Each
+cycle claims at most ten verified linked shipments (active orders plus the recent
+delivered/returned follow-up window described above) and requests `/colis/suivi`
+sequentially with one saved reference per request. Five minutes is the default target,
+not an SLA: API sleep, backlog, carrier latency and failures delay checks. The request
+budget is at most ten calls per cycle per API instance; confirm Boxly's rate limits before
+scaling replicas or shortening intervals. No dashboard interval/refetch loop is added:
+reload the page to see backend updates, or use the existing synchronization button.
+
+Only the codes evidenced by the supplied API examples are mapped:
+
+| Boxly status | Local order update |
+| --- | --- |
+| `en_attente` | Save tracking only; never move an order backwards |
+| `enleve` | `confirmed` / `preparing` → `shipped` (Expédiée) |
+| `livre` | `confirmed` / `preparing` / `shipped` / `delivery_failed` → `delivered` (Livrée) |
+| Any other valid code | Save tracking for review; no invented transition |
+
+A matching latest history event is required for an automatic transition. Empty histories
+are displayed but do not advance orders; contradictory events or timestamps more than
+five minutes in the future are rejected (clock-skew tolerance).
+Older or conflicting equal-time snapshots cannot overwrite newer tracking. Direct delivery
+from confirmed/preparing is allowed because polling can miss intermediate carrier events;
+no fictional preparation/shipping history is inserted. The actual carrier event time is
+saved in order history; the local processing time is retained in the audit entry, with
+action `order.status_synced_from_boxly`, source, reference and from/to statuses.
+
+Order/shipment row locks make status, history, audit and tracking writes atomic. Duplicate
+responses do not duplicate history. Durable claims and five-minute leases prevent overlapping
+worker claims and recover after a process crash; stale claim tokens cannot apply a result.
+Read-only tracking failures retry with capped exponential backoff (up to one hour). They do
+not resend/create parcels. `tracking_failures`, `tracking_error_code`, `tracking_next_at`
+and `synced_at` provide database diagnostics; the admin panel warns when the last check
+could not be applied. Raw responses, secrets and customer data are not logged.
+
+Already delivered, cancelled, returned or payment-pending orders are not automatically
+advanced or reopened. Cancellation in progress blocks automatic order changes. Uncertain
+parcel creation still requires manual reconciliation. Existing **verified** active shipments
+are eligible after migration; old unlinked orders are not backfilled. Returns, refusals,
+cancellations and failed-delivery mappings need Boxly's complete status contract and business
+rules before automation. **No stock, refunds, payment status or COD ledger changes** occur.
+
+Validation: `pnpm --filter @electro/api test`, `pnpm --filter @electro/api typecheck`,
+both service builds/lints, and the admin Boxly component/browser tests. The opt-in
+`test/boxly.tracking.integration.test.ts` uses only an explicit localhost
+`TEST_BOXLY_DATABASE_URL`, creates a uniquely named disposable schema, applies all centralized
+migrations, tests concurrent workers/duplicate updates/rollback/recovery, then removes only
+that test schema. It never reads `.env`, uses `DATABASE_URL` as a fallback, or contacts Boxly.
+Example against a **disposable local PostgreSQL** instance:
+
+```powershell
+$env:TEST_BOXLY_DATABASE_URL = 'postgresql://boxly_test@127.0.0.1:55439/postgres'
+pnpm --filter @electro/api exec vitest run test/boxly.tracking.integration.test.ts
+Remove-Item Env:TEST_BOXLY_DATABASE_URL
+```
+
+Verified locally on 2026-12-01: 182 API tests (including six real PostgreSQL tests),
+103 frontend tests, four Boxly admin browser checks, both production builds/lints,
+and API type checking pass. No real carrier calls were made. The production migration
+and a controlled check against Boxly remain deployment responsibilities.
 
 Safety: there is one shipment row per order and **no automatic resend**. HTTP errors, timeouts or malformed responses become `uncertain`. A process interrupted during submission is flagged after five minutes. Check Boxly's dashboard/support before reconciliation; do not create a replacement order or delete the shipment row to retry. Read-only parcel search helps investigate, but does not automatically associate parcels by customer name or reset uncertain submissions.
 
@@ -667,6 +931,6 @@ All four endpoints require admin authentication and return `Cache-Control: priva
 
 Shipment snapshots and parcel lookups contain delivery PII; restrict admin/database access and backups, and apply the store's retention policy. API keys, carrier response bodies and customer payloads are never logged. No customer-facing Boxly API calls occur, and no data is stored in browser local storage by these controls.
 
-Tests: `pnpm --filter @electro/api test`, `pnpm --filter @electro/web exec vitest run src/components/admin-boxly.test.tsx`, and (after a web build) `pnpm --filter @electro/web exec playwright test e2e/admin-boxly.spec.ts`. Tests use mocked carrier responses and never touch production parcels or keys. They cover all creation fields, strict inputs, COD conversion/mismatches, batch partial failures and index mapping, private-field filtering, tracking/reference validation, cancellation claims/permissions/ambiguity, HTTP failures and response-size limits. Browser checks cover phone/desktop and light/dark themes. Real PostgreSQL concurrency, migration application, and a controlled carrier contract check remain deployment checks.
+Tests: `pnpm --filter @electro/api test`, `pnpm --filter @electro/web exec vitest run src/components/admin-boxly.test.tsx`, and (after a web build) `pnpm --filter @electro/web exec playwright test e2e/admin-boxly.spec.ts`. Tests use mocked carrier responses and never touch production parcels or keys. They cover all creation fields, strict inputs, COD conversion/mismatches, batch partial failures and index mapping, private-field filtering, tracking/reference validation, cancellation claims/permissions/ambiguity, HTTP failures and response-size limits. Browser checks cover phone/desktop and light/dark themes. Tracking concurrency and migrations are also tested with disposable local PostgreSQL; production migration application and a controlled carrier contract check remain deployment checks.
 
 After migrating and deploying, inspect a new designated order: fill the parcel details, compare all 14 preview fields, confirm **once**, refresh the submission, then synchronize tracking and inspect bordereau data. Compare the reference and values in the Boxly dashboard. Search older parcels without resending them. Only test real cancellation with an explicitly designated `en_attente` test parcel; verify it disappears from active deliveries before separately cancelling the local order. Never use a customer's live order for destructive tests.

@@ -84,10 +84,27 @@ export function AdminBoxlyOperations({
         <>
           <h3>Suivi transporteur</h3>
           <p>
-            Dernière synchronisation :{' '}
-            {shipment.syncedAt ? new Date(shipment.syncedAt).toLocaleString('fr-TN') : 'jamais'}. Le
-            suivi est actualisé à votre demande.
+            Source : API Boxly. Les codes non reconnus sont affichés sans modifier la commande.
+            L’historique permanent est disponible dans « Traçabilité de la commande ». Paiements,
+            manifestes et réclamations restent gérés sur{' '}
+            <a href="https://delivery.boxly.tn/" target="_blank" rel="noopener noreferrer">
+              Boxly
+            </a>
+            .
           </p>
+          <p>
+            Dernière synchronisation :{' '}
+            {shipment.syncedAt ? new Date(shipment.syncedAt).toLocaleString('fr-TN') : 'jamais'}.
+            {order.boxly?.autoTrackingEnabled
+              ? ' Le serveur vérifie automatiquement le suivi. Rechargez la page pour voir les changements ; cette page ne se rafraîchit pas automatiquement.'
+              : ' Le suivi est actualisé à votre demande.'}
+          </p>
+          {shipment.trackingErrorCode ? (
+            <p role="alert">
+              Le dernier contrôle du suivi n’a pas pu être appliqué. Les informations affichées
+              peuvent être anciennes. Vérifiez Boxly ou synchronisez à nouveau.
+            </p>
+          ) : null}
           {shipment.tracking ? (
             <>
               <p>

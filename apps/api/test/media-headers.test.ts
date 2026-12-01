@@ -12,10 +12,15 @@ describe('Product image response policy with production Helmet defaults', () => 
   });
 
   async function setup() {
-    const read = vi.fn().mockResolvedValue(Buffer.from('image fixture'));
+    const read = vi
+      .fn<(...args: unknown[]) => Promise<Buffer>>()
+      .mockResolvedValue(Buffer.from('image fixture'));
     const controller = new CatalogController(
       {} as CatalogService,
-      { read } as unknown as MediaService
+      {
+        read,
+        publicImage: async () => ({ bytes: await read('image-id'), etag: '"fixture"' })
+      } as unknown as MediaService
     );
     adapter = new FastifyAdapter();
     const server = adapter.getInstance();
@@ -38,7 +43,7 @@ describe('Product image response policy with production Helmet defaults', () => 
     expect(response.statusCode).toBe(200);
     expect(response.headers['cross-origin-resource-policy']).toBe('cross-origin');
     expect(response.headers['content-type']).toBe('image/webp');
-    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.headers['cache-control']).toBe('public, no-cache, must-revalidate');
     expect(response.headers['x-content-type-options']).toBe('nosniff');
     expect(read).toHaveBeenCalledWith('image-id');
   });

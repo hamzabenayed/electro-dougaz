@@ -7,6 +7,7 @@ export function createCorsOptions(origins: string) {
       .map((origin) => origin.trim())
       .filter(Boolean),
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key']
+    allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'If-None-Match'],
+    exposedHeaders: ['ETag']
   };
 }

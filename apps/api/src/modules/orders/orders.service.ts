@@ -44,6 +44,7 @@ interface OrderRow {
   delivery_millimes: number;
   total_millimes: number;
   created_at: Date;
+  carrier_managed?: boolean;
 }
 const mapOrder = (row: OrderRow) => ({
   id: row.id,
@@ -61,7 +62,8 @@ const mapOrder = (row: OrderRow) => ({
   subtotalMillimes: row.subtotal_millimes,
   deliveryMillimes: row.delivery_millimes,
   totalMillimes: row.total_millimes,
-  createdAt: row.created_at
+  createdAt: row.created_at,
+  carrierManaged: row.carrier_managed ?? false
 });
 const allowed: Record<string, string[]> = {
   pending: ['confirmed', 'cancelled'],
@@ -237,10 +239,10 @@ export class OrdersService {
           [variant.id, order.id, -item.quantity]
         );
       }
-      await client.query('INSERT INTO order_status_history(order_id,to_status) VALUES ($1,$2)', [
-        order.id,
-        status
-      ]);
+      await client.query(
+        "INSERT INTO order_status_history(order_id,to_status,source) VALUES ($1,$2,'system')",
+        [order.id, status]
+      );
       return mapOrder(order);
     });
   }
@@ -312,7 +314,7 @@ export class OrdersService {
     const result = await this.database.query<
       OrderRow & { items: unknown[]; collected: string; refunded: string }
     >(
-      `SELECT o.*,
+      `SELECT o.*,EXISTS(SELECT 1 FROM boxly_shipments s WHERE s.order_id=o.id) AS carrier_managed,
         COALESCE((SELECT jsonb_agg(jsonb_build_object('id',i.id,'productName',i.product_name,'sku',i.sku,'quantity',i.quantity,'unitPriceMillimes',i.unit_price_millimes,'lineTotalMillimes',i.line_total_millimes) ORDER BY i.id) FROM order_items i WHERE i.order_id=o.id),'[]') AS items,
         COALESCE((SELECT sum(amount_millimes) FROM order_payment_events e WHERE e.order_id=o.id AND kind='collected'),0)::text AS collected,
         COALESCE((SELECT sum(amount_millimes) FROM order_payment_events e WHERE e.order_id=o.id AND kind='refunded'),0)::text AS refunded
@@ -344,7 +346,9 @@ export class OrdersService {
       [id]
     );
     const history = await this.database.query(
-      'SELECT to_status AS status,created_at AS at FROM order_status_history WHERE order_id=$1 ORDER BY created_at,id',
+      `SELECT h.to_status AS status,h.created_at AS at,h.source,u.email AS actor
+       FROM order_status_history h LEFT JOIN admin_users u ON u.id=h.actor_user_id
+       WHERE h.order_id=$1 ORDER BY h.created_at,h.id`,
       [id]
     );
     return {
@@ -369,6 +373,16 @@ export class OrdersService {
       if (!order) throw new NotFoundException('Commande introuvable');
       if (!(allowed[order.status] ?? []).includes(next))
         throw new ConflictException(`Transition ${order.status} vers ${next} interdite`);
+      if (['shipped', 'delivered', 'delivery_failed'].includes(next)) {
+        const linked = await client.query(
+          'SELECT order_id FROM boxly_shipments WHERE order_id=$1',
+          [id]
+        );
+        if (linked.rows.length)
+          throw new ConflictException(
+            'Le suivi de livraison de cette commande est géré par Boxly. Synchronisez le suivi.'
+          );
+      }
       if (next !== 'cancelled' && next !== 'confirmed' && this.boxly) {
         const cancellation = await client.query(
           'SELECT order_id FROM boxly_shipments WHERE order_id=$1 AND cancellation_state IS NOT NULL',

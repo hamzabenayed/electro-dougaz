@@ -18,7 +18,7 @@ export class ReportQueryDto {
   @IsOptional() @IsIn(['order', 'delivery', 'collection']) basis = 'order';
   @IsOptional() @IsString() @MaxLength(30) status?: string;
   @IsOptional()
-  @IsIn(['pending', 'collected', 'received', 'partially_refunded', 'refunded'])
+  @IsIn(['pending', 'collected', 'received', 'partially_refunded', 'refunded', 'external'])
   payment?: string;
   @IsOptional() @IsIn(['cash_on_delivery', 'online_card']) method?: string;
   @IsOptional() @IsString() @MaxLength(80) governorate?: string;

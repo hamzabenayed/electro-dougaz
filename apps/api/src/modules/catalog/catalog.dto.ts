@@ -18,6 +18,7 @@ import {
 } from 'class-validator';
 
 export class CatalogQueryDto {
+  @IsOptional() @IsIn(['summary']) view?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(100_000_000) minPrice?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(100_000_000) maxPrice?: number;
   @IsOptional() @IsIn(['1']) available?: string;
@@ -27,6 +28,9 @@ export class CatalogQueryDto {
   @IsOptional() @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/) category?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit = 24;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) offset = 0;
+}
+export class MediaQueryDto {
+  @IsOptional() @Type(() => Number) @IsIn([96, 320, 640, 960, 1600]) width?: number;
 }
 export class ProductSpecificationDto {
   @IsString() @MinLength(1) @MaxLength(80) label!: string;

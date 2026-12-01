@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { apiBaseUrl } from '../lib/api';
+import { productImageSources, imageFallback } from '../lib/product-images';
 export function ProductGallery({
   slug,
   name,
@@ -28,10 +28,10 @@ export function ProductGallery({
   );
   const photos = images.length
     ? images.map((image) => ({
-        src: `${apiBaseUrl}/media/${encodeURIComponent(image.id)}`,
+        ...productImageSources(slug, image.id),
         alt: image.alt || name
       }))
-    : [{ src: `/local-images/${encodeURIComponent(slug)}`, alt: name }];
+    : [{ ...productImageSources(slug), alt: name }];
   const photo = photos[selected] ?? photos[0]!;
   return (
     <div className="product-gallery">
@@ -45,7 +45,17 @@ export function ProductGallery({
           document.body.style.overflow = 'hidden';
         }}
       >
-        <img src={photo.src} alt={photo.alt} width={800} height={800} />
+        <img
+          src={photo.src}
+          srcSet={photo.srcSet}
+          sizes="(max-width: 900px) 90vw, 600px"
+          alt={photo.alt}
+          width={800}
+          height={800}
+          fetchPriority="high"
+          decoding="async"
+          onError={(event) => imageFallback(event.currentTarget, slug)}
+        />
         <span>⊕ Agrandir</span>
       </button>
       {photos.length > 1 && (
@@ -58,7 +68,17 @@ export function ProductGallery({
               aria-pressed={index === selected}
               onClick={() => setSelected(index)}
             >
-              <img src={item.src} alt="" loading="lazy" width={80} height={80} />
+              <img
+                src={item.src}
+                srcSet={item.srcSet}
+                sizes="80px"
+                alt=""
+                loading="lazy"
+                decoding="async"
+                width={80}
+                height={80}
+                onError={(event) => imageFallback(event.currentTarget, slug)}
+              />
             </button>
           ))}
         </div>
@@ -80,7 +100,17 @@ export function ProductGallery({
         >
           Fermer ×
         </button>
-        <img src={photo.src} alt={photo.alt} width={1200} height={1200} />
+        <img
+          src={photo.src}
+          srcSet={photo.srcSet}
+          sizes="90vw"
+          alt={photo.alt}
+          loading="lazy"
+          decoding="async"
+          width={1200}
+          height={1200}
+          onError={(event) => imageFallback(event.currentTarget, slug)}
+        />
       </dialog>
     </div>
   );

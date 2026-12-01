@@ -3,6 +3,8 @@ import sharp from 'sharp';
 import { DatabaseService } from '../../database/database.service.js';
 import type { ProductImageDto } from './catalog.dto.js';
 import { ProductMediaStorage } from './media-storage.js';
+import { MediaVariants } from './media-variants.js';
+import { etagFor, matchesEtag } from './public-cache.js';
 
 export async function normalizeProductImage(data: string): Promise<Buffer> {
   const source = Buffer.from(data, 'base64');
@@ -28,6 +30,7 @@ export async function normalizeProductImage(data: string): Promise<Buffer> {
 @Injectable()
 export class MediaService {
   private readonly storage = new ProductMediaStorage();
+  private readonly variants = new MediaVariants();
   constructor(private readonly database: DatabaseService) {}
   async upload(productId: string, input: ProductImageDto, actorId: string) {
     const bytes = await normalizeProductImage(input.data);
@@ -61,14 +64,24 @@ export class MediaService {
       return saved.rows[0]!;
     });
   }
-  async read(id: string, admin = false) {
+  private async visibleKey(id: string, admin = false) {
     const result = await this.database.query<{ object_key: string }>(
       `SELECT m.object_key FROM product_media m JOIN products p ON p.id=m.product_id JOIN categories c ON c.id=p.category_id WHERE m.id=$1 AND ($2::boolean OR (p.status='published' AND c.is_visible=true))`,
       [id, admin]
     );
     const key = result.rows[0]?.object_key;
     if (!key) throw new NotFoundException('Image introuvable');
-    return this.storage.read(key);
+    return key;
+  }
+  async read(id: string, admin = false) {
+    return this.storage.read(await this.visibleKey(id, admin));
+  }
+  async publicImage(id: string, width?: number, condition?: string) {
+    // Check visibility on EVERY request, before both LRU hits and conditional 304s.
+    const key = await this.visibleKey(id);
+    const etag = etagFor(`${key}:${width ?? 'original'}:v1`);
+    if (matchesEtag(condition, etag)) return { etag, bytes: undefined };
+    return { etag, bytes: await this.variants.get(key, width, () => this.storage.read(key)) };
   }
   async remove(productId: string, id: string, actorId: string) {
     // Keep the file for recoverability; only unlink its catalogue association.

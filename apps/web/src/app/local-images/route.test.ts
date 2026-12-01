@@ -27,14 +27,25 @@ describe('local photo endpoint', () => {
     expect(response.headers.get('Content-Type')).toBe('image/jpeg');
     expect(fs.readFile).toHaveBeenCalledWith(path.join(root, 'products', 'phone.jfif'));
   });
-  it('falls back to the logo when no photo exists', async () => {
+  it('uses a sub-kilobyte placeholder without reading the large logo', async () => {
     const root = path.resolve('public');
     fs.realpath.mockResolvedValueOnce(root).mockRejectedValue(new Error('Missing'));
     fs.readFile.mockResolvedValue(new Uint8Array([137, 80, 78, 71]));
     const response = await GET(new Request('http://localhost/local-images/phone'), {
       params: Promise.resolve({ slug: 'phone' })
     });
-    expect(response.headers.get('Content-Type')).toBe('image/png');
-    expect(fs.readFile).toHaveBeenCalledWith(path.join(root, 'logo/logo-enhanced.png'));
+    expect(response.headers.get('Content-Type')).toBe('image/svg+xml');
+    expect((await response.arrayBuffer()).byteLength).toBeLessThan(1024);
+    expect(fs.readFile).not.toHaveBeenCalled();
+    expect(response.headers.get('Cache-Control')).toBe('public, no-cache, must-revalidate');
+    fs.realpath.mockResolvedValueOnce(root);
+    const again = await GET(
+      new Request('http://localhost/local-images/phone', {
+        headers: { 'If-None-Match': response.headers.get('etag')! }
+      }),
+      { params: Promise.resolve({ slug: 'phone' }) }
+    );
+    expect(again.status).toBe(304);
+    expect(await again.text()).toBe('');
   });
 });

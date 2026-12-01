@@ -135,6 +135,10 @@ for (const width of [360, 1440])
       await page.getByRole('button', { name: 'Actualiser l’envoi' }).click();
       await page.getByRole('button', { name: 'Synchroniser le suivi' }).click();
       await expect(page.getByRole('list', { name: 'Historique Boxly' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Traçabilité de la commande' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Finances gérées dans Boxly' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Enregistrer le mouvement' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Livrée', exact: true })).toHaveCount(0);
       await page.getByRole('button', { name: 'Consulter les données du bordereau' }).click();
       await expect(page.getByText('Test Store (CLT-TEST)')).toBeVisible();
       await page.getByText('Rechercher dans le compte Boxly', { exact: true }).click();

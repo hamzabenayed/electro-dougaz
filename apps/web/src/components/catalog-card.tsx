@@ -7,7 +7,8 @@ import { ProductPrice, ProductPromotion } from './product-promotion';
 import { getPromotion } from '../lib/promotion';
 
 export function CatalogCard({ product }: Readonly<{ product: CatalogProduct }>) {
-  const href = `/produits/${product.slug}${(product.variants?.length ?? 0) > 1 ? `?option=${encodeURIComponent(product.variantId ?? '')}` : ''}`;
+  const multipleVariants = (product.variantCount ?? product.variants?.length ?? 0) > 1;
+  const href = `/produits/${product.slug}${multipleVariants ? `?option=${encodeURIComponent(product.variantId ?? '')}` : ''}`;
   return (
     <article
       className={`catalog-card${getPromotion(product.price, product.oldPrice) ? ' has-promotion' : ''}`}
@@ -38,7 +39,7 @@ export function CatalogCard({ product }: Readonly<{ product: CatalogProduct }>) 
         </h2>
         <div className="product-footer">
           <ProductPrice price={product.price} oldPrice={product.oldPrice} />
-          {(product.variants?.length ?? 0) > 1 ? (
+          {multipleVariants ? (
             <Link className="primary-button" href={href}>
               Choisir
             </Link>

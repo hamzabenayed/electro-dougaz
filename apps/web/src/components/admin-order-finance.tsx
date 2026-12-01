@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { adminRequest } from '../lib/admin-api';
 import { formText } from '../lib/form-text';
 import { formatMillimes } from '../lib/api';
-import { orderLabels, type ApiOrder } from '../lib/orders';
+import type { ApiOrder } from '../lib/orders';
+import { OrderTraceability } from './order-traceability';
 import { OrderDocument } from './order-document';
 type Entry = {
   id: string;
@@ -19,6 +20,7 @@ const kinds: Record<string, string> = {
   refunded: 'Remboursement au client'
 };
 export function AdminOrderFinance({ order }: { order: ApiOrder }) {
+  const carrierManaged = Boolean(order.boxly?.shipment || order.carrierManaged);
   const [entries, setEntries] = useState<Entry[]>([]),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
@@ -47,7 +49,7 @@ export function AdminOrderFinance({ order }: { order: ApiOrder }) {
   }, [order.id, revision]);
   async function record(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (pending.current) return;
+    if (pending.current || carrierManaged) return;
     const form = e.currentTarget,
       data = new FormData(form);
     const amount = formText(data.get('amount')).replace(',', '.');
@@ -86,22 +88,36 @@ export function AdminOrderFinance({ order }: { order: ApiOrder }) {
   return (
     <>
       <section className="admin-panel report-section">
-        <h2>Paiements et reversements</h2>
-        <p>
-          Enregistrez uniquement des mouvements réellement vérifiés. Un paiement collecté par le
-          livreur n’est pas encore reçu par la boutique.
-        </p>
+        <h2>{carrierManaged ? 'Finances gérées dans Boxly' : 'Paiements et reversements'}</h2>
+        {carrierManaged ? (
+          <p>
+            Encaissements, frais et reversements sont à consulter dans Boxly. Ces informations ne
+            sont pas fournies par son API : aucun solde Boxly n’est calculé ici. Les anciennes
+            saisies ci-dessous sont conservées en lecture seule, pas synchronisées.
+            <br />
+            <a href="https://delivery.boxly.tn/" target="_blank" rel="noopener noreferrer">
+              Ouvrir Boxly
+            </a>
+          </p>
+        ) : (
+          <p>
+            Enregistrez uniquement des mouvements réellement vérifiés. Un paiement collecté par le
+            livreur n’est pas encore reçu par la boutique.
+          </p>
+        )}
         {error && <p role="alert">{error}</p>}
-        <div className="report-metrics">
-          {Object.entries(kinds).map(([key, label]) => (
-            <p key={key}>
-              {label}
-              <br />
-              <strong>{formatMillimes(sum(key))} DT</strong>
-            </p>
-          ))}
-        </div>
-        {['delivered', 'returned'].includes(order.status) ? (
+        {(!carrierManaged || entries.length > 0) && (
+          <div className="report-metrics">
+            {Object.entries(kinds).map(([key, label]) => (
+              <p key={key}>
+                {label}
+                <br />
+                <strong>{formatMillimes(sum(key))} DT</strong>
+              </p>
+            ))}
+          </div>
+        )}
+        {carrierManaged ? null : ['delivered', 'returned'].includes(order.status) ? (
           <form className="report-filters" onSubmit={(e) => void record(e)}>
             <label>
               Mouvement
@@ -150,19 +166,15 @@ export function AdminOrderFinance({ order }: { order: ApiOrder }) {
             </li>
           ))}
         </ol>
-        {loaded && !entries.length && <p>Aucun mouvement enregistré.</p>}
+        {loaded && !entries.length && (
+          <p>
+            {carrierManaged
+              ? 'Aucune ancienne saisie locale. Cela ne signifie pas que Boxly n’a rien encaissé.'
+              : 'Aucun mouvement enregistré.'}
+          </p>
+        )}
       </section>
-      <section className="admin-panel report-section">
-        <h2>Historique réel de la commande</h2>
-        <ol className="activity-list">
-          {order.history?.map((e, i) => (
-            <li key={i}>
-              {orderLabels[e.status] ?? e.status} ·{' '}
-              {new Date(e.at).toLocaleString('fr-TN', { timeZone: 'Africa/Tunis' })}
-            </li>
-          ))}
-        </ol>
-      </section>
+      <OrderTraceability order={order} payments={entries} />
       <section className="admin-panel report-section">
         <h2>Documents</h2>
         <div className="admin-toolbar">

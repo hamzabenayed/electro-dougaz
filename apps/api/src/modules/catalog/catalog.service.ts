@@ -15,6 +15,7 @@ import type {
 } from './catalog.dto.js';
 
 interface ProductRow {
+  variant_count?: number;
   promotion_starts_at: Date | null;
   promotion_ends_at: Date | null;
   specifications: Array<{ label: string; value: string }>;
@@ -46,6 +47,7 @@ interface ProductRow {
   low_stock_threshold: number;
 }
 const mapProduct = (row: ProductRow) => ({
+  variantCount: row.variant_count ?? row.variants?.length ?? 0,
   promotionStartsAt: row.promotion_starts_at,
   promotionEndsAt: row.promotion_ends_at,
   specifications: row.specifications,
@@ -71,7 +73,18 @@ const mapProduct = (row: ProductRow) => ({
 const productSelect = `SELECT p.id, p.name, p.slug, p.description, p.status, p.specifications, p.warranty,p.promotion_starts_at,p.promotion_ends_at,
   COALESCE((SELECT jsonb_agg(jsonb_build_object('id',m.id,'alt',m.alt_text) ORDER BY m.sort_order,m.created_at,m.id) FROM product_media m WHERE m.product_id=p.id),'[]') AS images,
   (SELECT jsonb_agg(jsonb_build_object('id',a.id,'sku',a.sku,'name',a.name,'priceMillimes',a.price_millimes,'compareAtPriceMillimes',a.compare_at_price_millimes,'stockQuantity',a.stock_quantity,'lowStockThreshold',a.low_stock_threshold) ORDER BY a.sort_order,a.created_at,a.id) FROM product_variants a WHERE a.product_id=p.id AND a.is_active=true) AS variants,
-  c.id AS category_id, c.name AS category_name, c.slug AS category_slug, v.id AS variant_id, v.sku, v.name AS variant_name, v.price_millimes, v.compare_at_price_millimes, v.stock_quantity, v.low_stock_threshold FROM products p JOIN categories c ON c.id = p.category_id JOIN LATERAL (SELECT * FROM product_variants WHERE product_id=p.id AND is_active=true ORDER BY sort_order,created_at,id LIMIT 1) v ON true`;
+  c.id AS category_id, c.name AS category_name, c.slug AS category_slug, v.id AS variant_id, v.sku, v.name AS variant_name, v.price_millimes AS price_millimes, v.compare_at_price_millimes, v.stock_quantity, v.low_stock_threshold FROM products p JOIN categories c ON c.id = p.category_id JOIN LATERAL (SELECT * FROM product_variants WHERE product_id=p.id AND is_active=true ORDER BY sort_order,created_at,id LIMIT 1) v ON true`;
+
+// Listings/autocomplete need one image and a variant count, not all descriptions and options.
+const summarySelect = `SELECT p.id,p.name,p.slug,p.status,p.promotion_starts_at,p.promotion_ends_at,
+  '' AS description,'' AS warranty,'[]'::jsonb AS specifications,'[]'::jsonb AS variants,
+  (SELECT count(*)::int FROM product_variants a WHERE a.product_id=p.id AND a.is_active) AS variant_count,
+  COALESCE((SELECT jsonb_build_array(jsonb_build_object('id',m.id,'alt',m.alt_text)) FROM product_media m
+    WHERE m.product_id=p.id ORDER BY m.sort_order,m.created_at,m.id LIMIT 1),'[]') AS images,
+  c.id AS category_id,c.name AS category_name,c.slug AS category_slug,v.id AS variant_id,v.sku,
+  v.name AS variant_name,v.price_millimes AS price_millimes,v.compare_at_price_millimes,v.stock_quantity,v.low_stock_threshold
+  FROM products p JOIN categories c ON c.id=p.category_id JOIN LATERAL
+  (SELECT * FROM product_variants WHERE product_id=p.id AND is_active=true ORDER BY sort_order,created_at,id LIMIT 1) v ON true`;
 
 @Injectable()
 export class CatalogService {
@@ -130,10 +143,6 @@ export class CatalogService {
       .replaceAll(
         'v.price_millimes',
         'effective_price(v.price_millimes,v.compare_at_price_millimes,p.promotion_starts_at,p.promotion_ends_at)'
-      )
-      .replace(
-        'effective_price(v.price_millimes,v.compare_at_price_millimes,p.promotion_starts_at,p.promotion_ends_at), v.compare_at_price_millimes',
-        'effective_price(v.price_millimes,v.compare_at_price_millimes,p.promotion_starts_at,p.promotion_ends_at) AS price_millimes, v.compare_at_price_millimes'
       );
   }
   async schedule(
@@ -245,7 +254,7 @@ export class CatalogService {
       }[query.sort] ?? 'p.created_at DESC,p.id';
     const search = query.q?.trim() || null;
     const category = query.category ?? null;
-    const filteredSelect = productSelect.replace(
+    const filteredSelect = (query.view === 'summary' ? summarySelect : productSelect).replace(
       'WHERE product_id=p.id AND is_active=true ORDER BY sort_order,created_at,id LIMIT 1',
       'WHERE product_id=p.id AND is_active=true AND ($5::integer IS NULL OR effective_price(price_millimes,compare_at_price_millimes,p.promotion_starts_at,p.promotion_ends_at) >= $5) AND ($6::integer IS NULL OR effective_price(price_millimes,compare_at_price_millimes,p.promotion_starts_at,p.promotion_ends_at) <= $6) AND (NOT $7::boolean OR stock_quantity>0) AND (NOT $8::boolean OR (compare_at_price_millimes>price_millimes AND promotion_active(p.promotion_starts_at,p.promotion_ends_at))) ORDER BY effective_price(price_millimes,compare_at_price_millimes,p.promotion_starts_at,p.promotion_ends_at),sort_order,id LIMIT 1'
     );

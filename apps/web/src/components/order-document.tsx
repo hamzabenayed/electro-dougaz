@@ -18,6 +18,7 @@ export function OrderDocument({
   refunded?: number;
   onLogoReady?: () => void;
 }) {
+  const carrierManaged = Boolean(order.boxly?.shipment || order.carrierManaged);
   const canCollect =
     order.paymentMethod === 'cash_on_delivery' &&
     !['cancelled', 'returned', 'payment_failed'].includes(order.status);
@@ -104,7 +105,7 @@ export function OrderDocument({
           <dd>{formatMillimes(order.totalMillimes)} DT</dd>
         </div>
         <div>
-          <dt>Déjà collecté</dt>
+          <dt>{carrierManaged ? 'Collecte (ancienne saisie locale)' : 'Déjà collecté'}</dt>
           <dd>{formatMillimes(collected)} DT</dd>
         </div>
         {refunded > 0 && (
@@ -113,7 +114,12 @@ export function OrderDocument({
             <dd>{formatMillimes(refunded)} DT</dd>
           </div>
         )}
-        {canCollect ? (
+        {carrierManaged ? (
+          <div className="document-balance">
+            <dt>Encaissement Boxly</dt>
+            <dd>À vérifier dans Boxly — non fourni par l’API</dd>
+          </div>
+        ) : canCollect ? (
           <div className="document-balance">
             <dt>Reste à collecter</dt>
             <dd>{formatMillimes(Math.max(0, order.totalMillimes - collected))} DT</dd>

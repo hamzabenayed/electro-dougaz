@@ -5,6 +5,8 @@ import { validateSync } from 'class-validator';
 import type { DatabaseService } from '../src/database/database.service.js';
 import { BoxlyClient } from '../src/modules/orders/boxly.client.js';
 import { BoxlyOperations } from '../src/modules/orders/boxly.operations.js';
+import type { BoxlyTrackingService } from '../src/modules/orders/boxly.tracking.js';
+import type { BoxlyTracking } from '@electro/contracts';
 import { BoxlyController } from '../src/modules/orders/boxly.controller.js';
 import {
   BoxlyCancelDto,
@@ -32,11 +34,17 @@ function setup(current = shipment) {
     transaction: async (work: (tx: unknown) => Promise<unknown>) => work({ query: txQuery })
   } as unknown as DatabaseService;
   const post = vi.fn().mockResolvedValue([track]);
+  const apply = vi.fn((_id: string, tracking: BoxlyTracking) => Promise.resolve(tracking));
   return {
     query,
     txQuery,
     post,
-    service: new BoxlyOperations(db, { post } as unknown as BoxlyClient)
+    apply,
+    service: new BoxlyOperations(
+      db,
+      { post } as unknown as BoxlyClient,
+      { apply } as unknown as BoxlyTrackingService
+    )
   };
 }
 afterEach(() => {
@@ -45,8 +53,8 @@ afterEach(() => {
 });
 
 describe('Boxly operations and response boundaries', () => {
-  it('persists sanitized tracking only; does not change order, stock or payment', async () => {
-    const { service, post, query } = setup();
+  it('passes only sanitized tracking to the shared reconciliation service', async () => {
+    const { service, post, query, apply } = setup();
     post.mockResolvedValue([
       {
         ...track,
@@ -57,12 +65,7 @@ describe('Boxly operations and response boundaries', () => {
     ]);
     expect(await service.sync('order-id')).toEqual(track);
     expect(post).toHaveBeenCalledWith('suivi', { references: [shipment.reference] });
-    expect(query.mock.calls[1]?.[1]).toEqual([
-      'order-id',
-      JSON.stringify(trackingResponse([track], shipment.reference)),
-      'en_attente',
-      shipment.reference
-    ]);
+    expect(apply).toHaveBeenCalledWith('order-id', trackingResponse([track], shipment.reference));
     expect(
       query.mock.calls.every(
         ([sql]) => typeof sql === 'string' && !/UPDATE orders|stock|payment/.test(sql)
@@ -70,12 +73,12 @@ describe('Boxly operations and response boundaries', () => {
     ).toBe(true);
   });
   it.each([
-    [],
-    [{ ...track, reference: 'BXOTHER' }],
-    [{ ...track, historique: [{}] }],
-    [{ ...track, tentatives_livraison: -1 }],
-    [{ ...track, date_livraison: 'bad date' }]
-  ])('rejects invalid or unrelated tracking %j', (value) => {
+    { value: [] },
+    { value: [{ ...track, reference: 'BXOTHER' }] },
+    { value: [{ ...track, historique: [{}] }] },
+    { value: [{ ...track, tentatives_livraison: -1 }] },
+    { value: [{ ...track, date_livraison: 'bad date' }] }
+  ])('rejects invalid or unrelated tracking $value', ({ value }) => {
     expect(() => trackingResponse(value, shipment.reference)).toThrow();
   });
   it('allows only documented parcel fields and preserves false and decimal COD', () => {
@@ -182,7 +185,7 @@ describe('safe carrier cancellation', () => {
     const { service, post, query } = setup();
     post.mockResolvedValueOnce([track]).mockRejectedValueOnce(new Error('Unavailable'));
     await expect(service.cancel('order-id', 'actor')).rejects.toThrow('Unavailable');
-    expect(query.mock.calls[3]?.[0]).toContain("cancellation_state='uncertain'");
+    expect(query.mock.calls[2]?.[0]).toContain("cancellation_state='uncertain'");
     query.mockResolvedValue({ rows: [{ ...shipment, cancellation_state: 'uncertain' }] });
     await expect(service.cancel('order-id', 'actor')).rejects.toThrow('vérifier');
     expect(post).toHaveBeenCalledTimes(2);
@@ -199,7 +202,7 @@ describe('safe carrier cancellation', () => {
       .mockResolvedValueOnce([track])
       .mockResolvedValueOnce({ reference: shipment.reference, message: 'Annulation refusée.' });
     await expect(service.cancel('order-id', 'actor')).rejects.toThrow('incohérente');
-    expect(query.mock.calls[3]?.[0]).toContain("cancellation_state='uncertain'");
+    expect(query.mock.calls[2]?.[0]).toContain("cancellation_state='uncertain'");
   });
   it('cannot cancel after a concurrent local shipment transition', async () => {
     const { service, post, txQuery } = setup();

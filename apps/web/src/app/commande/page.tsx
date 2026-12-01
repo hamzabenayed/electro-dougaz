@@ -115,7 +115,9 @@ export default function CheckoutPage() {
         <h1>Livraison et paiement</h1>
         <p>Aucun compte n’est nécessaire.</p>
       </section>
-      {lines.length === 0 ? (
+      {!hydrated ? (
+        <p role="status">Chargement de votre panier…</p>
+      ) : lines.length === 0 ? (
         <div className="empty-state">
           <h2>Aucun article à commander</h2>
           <p>Ajoutez d’abord un produit à votre panier.</p>

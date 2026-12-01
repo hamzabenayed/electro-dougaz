@@ -10,6 +10,8 @@ import { fromApiProduct } from '../lib/catalog';
 import type { ApiProduct } from '../lib/api';
 
 const navigation = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
+// Nested async server components are exercised by production Playwright tests, not jsdom.
+vi.mock('../components/product-recommendations', () => ({ ProductRecommendations: () => null }));
 vi.mock('next/navigation', () => ({
   useRouter: () => navigation,
   notFound: () => {
@@ -102,9 +104,18 @@ describe('Database-connected shopping screens', () => {
     );
   });
   it('renders the API product detail and disables purchase when sold out', async () => {
-    vi.mocked(fetch).mockResolvedValue(
-      response({ ...product, variant: { ...product.variant, stockQuantity: 0 } })
-    );
+    vi.mocked(fetch).mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      return Promise.resolve(
+        response(
+          url.endsWith(`/products/${product.slug}`)
+            ? { ...product, variant: { ...product.variant, stockQuantity: 0 } }
+            : url.endsWith('/orders/options')
+              ? { deliveryEstimate: '2 jours' }
+              : []
+        )
+      );
+    });
     const page = await ProductPage({ params: Promise.resolve({ slug: product.slug }) });
     render(<CartProvider>{page}</CartProvider>);
     expect(screen.getByRole('heading', { name: product.name })).toBeTruthy();

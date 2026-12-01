@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { remainingQuantity, useCart, type CartProduct } from './cart-context';
+import { remainingQuantity, useCart, useCartDrawer, type CartProduct } from './cart-context';
 
 function CartIcon({ size = 22 }: Readonly<{ size?: number }>) {
   return (
@@ -47,7 +47,8 @@ export function AddToCartButton({
 }
 
 export function CartSummaryButton({ className = '' }: Readonly<{ className?: string }>) {
-  const { count, hydrated, total, isOpen, openCart } = useCart();
+  const { count, hydrated, total } = useCart();
+  const { isOpen, openCart } = useCartDrawer();
   return (
     <button
       type="button"
@@ -71,7 +72,8 @@ export function CartSummaryButton({ className = '' }: Readonly<{ className?: str
 }
 
 export function MobileCartButton() {
-  const { count, hydrated, isOpen, openCart } = useCart();
+  const { count, hydrated } = useCart();
+  const { isOpen, openCart } = useCartDrawer();
   return (
     <button
       type="button"

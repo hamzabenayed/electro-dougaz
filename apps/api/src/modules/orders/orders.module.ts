@@ -8,9 +8,17 @@ import { BoxlyService } from './boxly.service.js';
 import { BoxlyClient } from './boxly.client.js';
 import { BoxlyOperations } from './boxly.operations.js';
 import { BoxlyController } from './boxly.controller.js';
+import { BoxlyTrackingService } from './boxly.tracking.js';
 @Module({
   imports: [AuthModule, SettingsModule],
   controllers: [OrdersController, BoxlyController],
-  providers: [OrdersService, ReportingService, BoxlyService, BoxlyClient, BoxlyOperations]
+  providers: [
+    OrdersService,
+    ReportingService,
+    BoxlyService,
+    BoxlyClient,
+    BoxlyOperations,
+    BoxlyTrackingService
+  ]
 })
 export class OrdersModule {}

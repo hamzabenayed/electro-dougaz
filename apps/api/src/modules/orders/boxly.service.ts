@@ -124,13 +124,32 @@ export class BoxlyService implements OnModuleInit, OnModuleDestroy {
   async detail(orderId: string) {
     const result = await this.database.query(
       `SELECT state,reference,carrier_status AS "carrierStatus",error_code AS "errorCode",
-        payload->>'destinataire_ville' AS city,payload->>'cod' AS cod,updated_at AS "updatedAt",
+        payload->>'destinataire_ville' AS city,payload->>'cod' AS cod,updated_at AS "updatedAt",created_at AS "queuedAt",
         payload AS "submittedPayload", tracking, synced_at AS "syncedAt",
-        cancellation_state AS "cancellationState"
+        cancellation_state AS "cancellationState",tracking_error_code AS "trackingErrorCode"
        FROM boxly_shipments WHERE order_id=$1`,
       [orderId]
     );
-    return { enabled: this.enabled, codMode: this.codMode, shipment: result.rows[0] ?? null };
+    const events = result.rows.length
+      ? await this.database.query(
+          `SELECT id,reference,status,occurred_at AS "occurredAt",observed_at AS "observedAt"
+       FROM boxly_tracking_events WHERE order_id=$1 ORDER BY occurred_at DESC,id DESC LIMIT 1001`,
+          [orderId]
+        )
+      : { rows: [] };
+    return {
+      enabled: this.enabled,
+      codMode: this.codMode,
+      autoTrackingEnabled:
+        this.enabled && this.config.get('BOXLY_TRACKING_ENABLED', 'true') === 'true',
+      shipment: result.rows[0]
+        ? {
+            ...result.rows[0],
+            eventHistory: events.rows.slice(0, 1000),
+            eventHistoryTruncated: events.rows.length > 1000
+          }
+        : null
+    };
   }
 
   onModuleInit() {

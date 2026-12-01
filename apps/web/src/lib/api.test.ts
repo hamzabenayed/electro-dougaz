@@ -5,7 +5,9 @@ import { adminRequest } from './admin-api';
 const request = vi.fn<typeof fetch>();
 beforeEach(() => {
   request.mockReset();
-  request.mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+  request.mockImplementation(() =>
+    Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }))
+  );
   vi.stubGlobal('fetch', request);
 });
 afterEach(() => {
@@ -15,6 +17,40 @@ afterEach(() => {
 const sentHeaders = () => new Headers(request.mock.calls[0]?.[1]?.headers);
 
 describe('Request body and headers', () => {
+  it('revalidates only public catalogue GETs, never admin or checkout requests', async () => {
+    await apiRequest('/products?q=nova&view=summary');
+    expect(request.mock.lastCall?.[1]?.cache).toBe('no-cache');
+    await apiRequest('/admin/products');
+    expect(request.mock.lastCall?.[1]?.cache).toBe('no-store');
+    await apiRequest('/orders', { method: 'POST', body: '{}' });
+    expect(request.mock.lastCall?.[1]?.cache).toBe('no-store');
+  });
+  it('bounds requests and propagates cancellation without retrying a mutation', async () => {
+    vi.useFakeTimers();
+    try {
+      request.mockImplementation(
+        (_url, init) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => {
+              const reason: unknown = init.signal?.reason;
+              reject(reason instanceof Error ? reason : new Error('Aborted'));
+            });
+          })
+      );
+      const pending = apiRequest('/orders', { method: 'POST', body: '{}' });
+      const rejected = expect(pending).rejects.toThrow('trop de temps');
+      await vi.advanceTimersByTimeAsync(15000);
+      await rejected;
+      expect(request).toHaveBeenCalledOnce();
+      const cancel = new AbortController();
+      const read = apiRequest('/products', { signal: cancel.signal });
+      const cancelled = expect(read).rejects.toBeDefined();
+      cancel.abort();
+      await cancelled;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it.each(['GET', 'DELETE', 'POST'])(
     'does not label a bodyless %s request as JSON',
     async (method) => {

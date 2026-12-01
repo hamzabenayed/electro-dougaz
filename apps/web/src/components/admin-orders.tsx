@@ -340,39 +340,52 @@ export function AdminOrderDetail({ id }: Readonly<{ id: string }>) {
                 <strong>Total : {formatMillimes(order.totalMillimes)} DT</strong>
               </footer>
               <div className="admin-toolbar">
-                {(orderTransitions[order.status] ?? []).map((status) => (
-                  <button
-                    key={status}
-                    className={
-                      status === 'cancelled' ? 'admin-danger-button' : 'admin-primary-button'
-                    }
-                    disabled={
-                      busy ||
-                      (status !== 'cancelled' &&
-                        Boolean(order.boxly?.shipment?.cancellationState)) ||
-                      (status === 'confirmed' &&
-                        Boolean(order.boxly?.enabled) &&
-                        (deliveryCity.trim().length < 2 || boxlyDraftErrors(parcel).length > 0)) ||
-                      (status === 'cancelled' &&
-                        Boolean(order.boxly?.shipment) &&
-                        order.boxly?.shipment?.cancellationState !== 'confirmed')
-                    }
-                    onClick={() => {
-                      if (
-                        status === 'cancelled' &&
-                        !window.confirm(
-                          'Annuler cette commande et remettre les articles en stock ?'
+                {(orderTransitions[order.status] ?? [])
+                  .filter(
+                    (status) =>
+                      !order.boxly?.shipment ||
+                      !['shipped', 'delivered', 'delivery_failed'].includes(status)
+                  )
+                  .map((status) => (
+                    <button
+                      key={status}
+                      className={
+                        status === 'cancelled' ? 'admin-danger-button' : 'admin-primary-button'
+                      }
+                      disabled={
+                        busy ||
+                        (status !== 'cancelled' &&
+                          Boolean(order.boxly?.shipment?.cancellationState)) ||
+                        (status === 'confirmed' &&
+                          Boolean(order.boxly?.enabled) &&
+                          (deliveryCity.trim().length < 2 ||
+                            boxlyDraftErrors(parcel).length > 0)) ||
+                        (status === 'cancelled' &&
+                          Boolean(order.boxly?.shipment) &&
+                          order.boxly?.shipment?.cancellationState !== 'confirmed')
+                      }
+                      onClick={() => {
+                        if (
+                          status === 'cancelled' &&
+                          !window.confirm(
+                            'Annuler cette commande et remettre les articles en stock ?'
+                          )
                         )
-                      )
-                        return;
-                      void update(status);
-                    }}
-                  >
-                    <AdminIcon name={status === 'cancelled' ? 'close' : 'check'} />{' '}
-                    {orderLabels[status]}
-                  </button>
-                ))}
+                          return;
+                        void update(status);
+                      }}
+                    >
+                      <AdminIcon name={status === 'cancelled' ? 'close' : 'check'} />{' '}
+                      {orderLabels[status]}
+                    </button>
+                  ))}
               </div>
+              {order.boxly?.shipment && (
+                <p>
+                  Les statuts d’expédition et de livraison viennent de Boxly. La préparation et la
+                  réception physique d’un retour restent des actions boutique.
+                </p>
+              )}
             </section>
             <aside className="admin-panel admin-detail-list">
               <header>

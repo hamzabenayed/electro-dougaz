@@ -89,6 +89,13 @@ export class ReportingService {
           throw new ConflictException('Clé déjà utilisée');
         return { id: previous.id };
       }
+      const linked = await client.query('SELECT order_id FROM boxly_shipments WHERE order_id=$1', [
+        id
+      ]);
+      if (linked.rows.length)
+        throw new ConflictException(
+          'Finances gérées dans Boxly : les anciennes écritures locales restent consultables, sans nouvelle saisie.'
+        );
       if (order.payment_method !== 'cash_on_delivery')
         throw new ConflictException(
           'Les paiements carte doivent être rapprochés par leur prestataire'
@@ -156,7 +163,8 @@ export class ReportingService {
           : 'created_at';
     const cte = `WITH enriched AS (SELECT o.*,COALESCE(b.collected,0) AS collected,COALESCE(b.received,0) AS received,COALESCE(b.refunded,0) AS refunded,b.collection_at,
       (SELECT min(created_at) FROM order_status_history WHERE order_id=o.id AND to_status='delivered') AS delivery_at,
-      CASE WHEN COALESCE(b.refunded,0)>=o.total_millimes THEN 'refunded' WHEN COALESCE(b.refunded,0)>0 THEN 'partially_refunded' WHEN COALESCE(b.received,0)>=o.total_millimes THEN 'received' WHEN COALESCE(b.collected,0)>0 THEN 'collected' ELSE 'pending' END AS collection_status
+      CASE WHEN EXISTS(SELECT 1 FROM boxly_shipments s WHERE s.order_id=o.id) THEN 'external'
+      WHEN COALESCE(b.refunded,0)>=o.total_millimes THEN 'refunded' WHEN COALESCE(b.refunded,0)>0 THEN 'partially_refunded' WHEN COALESCE(b.received,0)>=o.total_millimes THEN 'received' WHEN COALESCE(b.collected,0)>0 THEN 'collected' ELSE 'pending' END AS collection_status
       FROM orders o LEFT JOIN (${balances}) b ON b.order_id=o.id), filtered AS (SELECT * FROM enriched o WHERE
       ($1::date IS NULL OR ${dateColumn} >= ($1::date::timestamp AT TIME ZONE 'Africa/Tunis')) AND
       ($2::date IS NULL OR ${dateColumn} < (($2::date+1)::timestamp AT TIME ZONE 'Africa/Tunis')) AND
@@ -178,7 +186,7 @@ export class ReportingService {
     ];
     const result = await this.db.query(
       `${cte} SELECT
-      (SELECT jsonb_build_object('count',count(*),'placed',COALESCE(sum(total_millimes),0),'delivered',COALESCE(sum(total_millimes) FILTER(WHERE status='delivered'),0),'received',COALESCE(sum(received),0),'collected',COALESCE(sum(collected),0),'refunded',COALESCE(sum(refunded),0),'awaitingRemittance',COALESCE(sum(collected-received),0),'awaitingCollection',COALESCE(sum(GREATEST(total_millimes-collected,0)) FILTER(WHERE status='delivered'),0),'cancelled',count(*) FILTER(WHERE status='cancelled'),'returned',count(*) FILTER(WHERE status='returned'),'average',COALESCE(round(avg(total_millimes) FILTER(WHERE status='delivered')),0)) FROM filtered) AS summary,
+      (SELECT jsonb_build_object('count',count(*),'placed',COALESCE(sum(total_millimes),0),'delivered',COALESCE(sum(total_millimes) FILTER(WHERE status='delivered'),0),'received',COALESCE(sum(received) FILTER(WHERE collection_status<>'external'),0),'collected',COALESCE(sum(collected) FILTER(WHERE collection_status<>'external'),0),'refunded',COALESCE(sum(refunded) FILTER(WHERE collection_status<>'external'),0),'awaitingRemittance',COALESCE(sum(collected-received) FILTER(WHERE collection_status<>'external'),0),'awaitingCollection',COALESCE(sum(GREATEST(total_millimes-collected,0)) FILTER(WHERE status='delivered' AND collection_status<>'external'),0),'externalCount',count(*) FILTER(WHERE collection_status='external'),'cancelled',count(*) FILTER(WHERE status='cancelled'),'returned',count(*) FILTER(WHERE status='returned'),'average',COALESCE(round(avg(total_millimes) FILTER(WHERE status='delivered')),0)) FROM filtered) AS summary,
       (SELECT COALESCE(jsonb_agg(r),'[]') FROM (SELECT id,reference,status,collection_status AS "paymentStatus",total_millimes AS "totalMillimes",created_at AS "createdAt",collected,received,refunded FROM filtered ORDER BY created_at DESC,id LIMIT 50 OFFSET $10) r) AS orders,
       (SELECT COALESCE(jsonb_agg(d),'[]') FROM (SELECT (${dateColumn} AT TIME ZONE 'Africa/Tunis')::date AS day,count(*) AS count,sum(total_millimes) AS total FROM filtered WHERE ${dateColumn} IS NOT NULL GROUP BY day ORDER BY day DESC LIMIT 366) d) AS days,
       (SELECT COALESCE(jsonb_agg(t),'[]') FROM (SELECT i.product_name AS name,sum(i.quantity) AS quantity,sum(i.line_total_millimes) AS total FROM order_items i JOIN filtered o ON o.id=i.order_id WHERE o.status='delivered' GROUP BY i.product_name ORDER BY sum(i.quantity) DESC LIMIT 10) t) AS top`,

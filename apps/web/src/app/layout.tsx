@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { CartProvider } from '../components/cart-context';
 import { CartDrawer } from '../components/cart-drawer';
+import { PerformanceMonitor } from '../components/performance-monitor';
 import './styles.css';
-import './admin.css';
 import './cart-drawer.css';
 import './storefront-features.css';
 import './commerce-enhancements.css';
@@ -24,6 +24,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
   return (
     <html lang="fr">
       <body>
+        <PerformanceMonitor />
         <CartProvider>
           {children}
           <CartDrawer />

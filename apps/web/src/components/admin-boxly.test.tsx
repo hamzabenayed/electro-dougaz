@@ -132,3 +132,44 @@ it('shows all 14 API fields and accessible controls for optional details', () =>
   fireEvent.click(screen.getByLabelText('Colis fragile'));
   expect(draftProps.setParcel).toHaveBeenCalledWith(expect.objectContaining({ fragile: true }));
 });
+
+it('explains backend tracking and stale data without scheduling dashboard refreshes', () => {
+  vi.useFakeTimers();
+  const refresh = vi.fn();
+  try {
+    render(
+      <AdminBoxly
+        {...draftProps}
+        order={{
+          ...order,
+          status: 'confirmed',
+          boxly: {
+            ...order.boxly!,
+            autoTrackingEnabled: true,
+            shipment: {
+              state: 'created',
+              reference: 'BX1000250',
+              carrierStatus: 'en_attente',
+              errorCode: null,
+              city: 'Sfax',
+              cod: '45.5',
+              updatedAt: '2026-12-01',
+              trackingErrorCode: 'unavailable_or_invalid'
+            }
+          }
+        }}
+        city="Sfax"
+        setCity={vi.fn()}
+        busy={false}
+        refresh={refresh}
+      />
+    );
+    expect(screen.getByText(/cette page ne se rafraîchit pas automatiquement/)).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('peuvent être anciennes');
+    vi.advanceTimersByTime(600_000);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});

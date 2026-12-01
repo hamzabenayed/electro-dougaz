@@ -1,4 +1,5 @@
 export interface CatalogProduct {
+  variantCount?: number;
   imageId?: string;
   images?: Array<{ id: string; alt: string }>;
   variants?: ProductApiRecord['variant'][];
@@ -19,6 +20,7 @@ export interface CatalogProduct {
 }
 
 export interface ProductApiRecord {
+  variantCount?: number;
   images?: Array<{ id: string; alt: string }>;
   specifications?: Array<{ label: string; value: string }>;
   warranty?: string;
@@ -40,6 +42,7 @@ export interface ProductApiRecord {
 
 export function fromApiProduct(product: ProductApiRecord): CatalogProduct {
   return {
+    variantCount: product.variantCount,
     images: product.images,
     imageId: product.images?.[0]?.id,
     variants: product.variants,
@@ -146,9 +149,10 @@ export function findProduct(slug: string): CatalogProduct | undefined {
   return catalogProducts.find((product) => product.slug === slug);
 }
 
+const priceFormatter = new Intl.NumberFormat('fr-TN', {
+  minimumFractionDigits: 3,
+  maximumFractionDigits: 3
+});
 export function formatPrice(value: number): string {
-  return new Intl.NumberFormat('fr-TN', {
-    minimumFractionDigits: 3,
-    maximumFractionDigits: 3
-  }).format(value);
+  return priceFormatter.format(value);
 }

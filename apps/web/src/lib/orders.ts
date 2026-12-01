@@ -4,6 +4,7 @@ export interface ApiOrder {
   boxly?: {
     enabled: boolean;
     codMode: string;
+    autoTrackingEnabled?: boolean;
     shipment: null | {
       state: 'queued' | 'submitting' | 'created' | 'uncertain';
       reference: string | null;
@@ -12,13 +13,29 @@ export interface ApiOrder {
       city: string;
       cod: string;
       updatedAt: string;
+      queuedAt?: string;
       submittedPayload?: BoxlyCreationPayload;
       tracking?: BoxlyTracking | null;
       syncedAt?: string | null;
+      trackingErrorCode?: string | null;
+      eventHistory?: Array<{
+        id: string;
+        reference: string;
+        status: string;
+        occurredAt: string;
+        observedAt: string;
+      }>;
+      eventHistoryTruncated?: boolean;
       cancellationState?: 'requested' | 'confirmed' | 'uncertain' | null;
     };
   };
-  history?: Array<{ status: string; at: string }>;
+  history?: Array<{
+    status: string;
+    at: string;
+    source?: 'admin' | 'system' | 'boxly';
+    actor?: string | null;
+  }>;
+  carrierManaged?: boolean;
   id: string;
   reference: string;
   status: string;

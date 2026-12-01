@@ -1,12 +1,13 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { remainingQuantity, useCart, type CartProduct } from './cart-context';
+import { remainingQuantity, useCart, useCartDrawer, type CartProduct } from './cart-context';
 import { AddToCartButton, BuyNowButton } from './cart-controls';
 import { formatPrice } from '../lib/catalog';
 
 export function ProductPurchase({ product }: Readonly<{ product: CartProduct }>) {
-  const { lines, hydrated, openCart } = useCart();
+  const { lines, hydrated } = useCart();
+  const { openCart } = useCartDrawer();
   const [requested, setRequested] = useState(1);
   const id = useId();
   const remaining = remainingQuantity(product, lines);

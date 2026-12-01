@@ -61,7 +61,16 @@ createServer((req, res) => {
   let data;
   if (url.pathname === '/api/v1/categories') data = [category];
   else if (url.pathname === '/api/v1/products/smartphone-demo') data = product;
-  else if (url.pathname === '/api/v1/products') {
+  else if (url.pathname === '/api/v1/products/slow-accessories-demo')
+    data = { ...product, slug: 'slow-accessories-demo' };
+  else if (url.pathname === '/api/v1/products/slow-accessories-demo/accessories') {
+    res.setHeader('Content-Type', 'application/json');
+    setTimeout(
+      () => res.end(JSON.stringify([{ ...product, id: 'accessory', name: 'Accessoire différé' }])),
+      5000
+    );
+    return;
+  } else if (url.pathname === '/api/v1/products') {
     const q = url.searchParams.get('q')?.toLowerCase();
     const eligible = variants.filter(
       (v) =>
@@ -91,6 +100,21 @@ createServer((req, res) => {
           : `Smartphone Démo ${index + 1}`,
       variant,
       variants: [variant]
+    }));
+  }
+  if (
+    Array.isArray(data) &&
+    url.pathname === '/api/v1/products' &&
+    url.searchParams.get('view') === 'summary'
+  ) {
+    data = data.map((p) => ({
+      ...p,
+      description: '',
+      specifications: [],
+      warranty: '',
+      variantCount: p.variants.length,
+      variants: [],
+      images: p.images.slice(0, 1)
     }));
   }
   res.setHeader('Content-Type', 'application/json');

@@ -25,6 +25,7 @@ type Report = {
   top: Array<{ name: string; quantity: number; total: number }>;
 };
 export const paymentLabels: Record<string, string> = {
+  external: 'Géré dans Boxly — non synchronisé',
   pending: 'À encaisser',
   collected: 'Collecté par le livreur',
   received: 'Reçu par la boutique',
@@ -227,6 +228,12 @@ export function AdminReports() {
         livraison incluse, pas les flux bancaires de la période. Une commande retournée est exclue
         des ventes livrées. Le bénéfice n’est pas calculé.
       </p>
+      <p className="report-explanation">
+        Boxly reste la référence pour les encaissements, frais et reversements de ses colis. Son API
+        ne fournit pas ces paiements : les indicateurs financiers ci-dessous excluent les commandes
+        Boxly, mais les ventes et livraisons les incluent. Les anciennes écritures locales restent
+        consultables dans chaque commande ; elles ne prouvent pas un solde Boxly.
+      </p>
       {error && <p role="alert">{error}</p>}
       {loading ? (
         <AdminLoading label="Calcul du rapport…" />
@@ -238,10 +245,10 @@ export function AdminReports() {
               {Object.entries({
                 placed: 'Commandes reçues',
                 delivered: 'Ventes livrées',
-                received: 'Reçu par la boutique',
-                awaitingRemittance: 'À reverser par le livreur',
-                awaitingCollection: 'Livré, restant à encaisser',
-                refunded: 'Remboursements',
+                received: 'Reçu par la boutique (hors Boxly)',
+                awaitingRemittance: 'À reverser par le livreur (hors Boxly)',
+                awaitingCollection: 'Livré, restant à encaisser (hors Boxly)',
+                refunded: 'Remboursements (hors Boxly)',
                 average: 'Panier moyen livré'
               }).map(([key, label]) => (
                 <article className="admin-panel" key={key}>
@@ -252,7 +259,8 @@ export function AdminReports() {
             </div>
             <p>
               {report.summary.count} commande(s) · {report.summary.cancelled} annulée(s) ·{' '}
-              {report.summary.returned} retournée(s)
+              {report.summary.returned} retournée(s) · {report.summary.externalCount ?? 0}{' '}
+              commande(s) avec finances gérées dans Boxly
             </p>
             <div className="report-columns">
               <section className="admin-panel report-section">
@@ -297,8 +305,8 @@ export function AdminReports() {
                       'Statut',
                       'Paiement',
                       'Total DT',
-                      'Reçu DT',
-                      'Remboursé DT'
+                      'Reçu DT (saisies locales uniquement)',
+                      'Remboursé DT (saisies locales uniquement)'
                     ],
                     ...report.orders.map((o) => [
                       o.reference,

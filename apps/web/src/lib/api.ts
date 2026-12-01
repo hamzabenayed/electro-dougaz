@@ -9,6 +9,7 @@ export interface ApiCategory {
   slug: string;
 }
 export interface ApiProduct {
+  variantCount?: number;
   promotionStartsAt?: string | null;
   promotionEndsAt?: string | null;
   images?: Array<{ id: string; alt: string }>;
@@ -50,27 +51,47 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   if (typeof init.body === 'string' && init.body.length > 0 && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  const response = await fetch(`${base}${path}`, {
-    cache: 'no-store',
-    ...init,
-    headers
-  });
-  if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as {
-      message?: string | string[];
-    } | null;
-    const message = Array.isArray(body?.message) ? body.message.join(', ') : body?.message;
-    throw new ApiError(message || `La requête a échoué (${response.status}).`, response.status);
+  const controller = new AbortController();
+  const cancelled = () => controller.abort(init.signal?.reason);
+  if (init.signal?.aborted) cancelled();
+  else init.signal?.addEventListener('abort', cancelled, { once: true });
+  // No automatic mutation retries: an interrupted checkout may already have succeeded.
+  const timeout = setTimeout(
+    () => controller.abort(new Error('La requête a pris trop de temps. Veuillez réessayer.')),
+    15000
+  );
+  const publicRead =
+    (init.method ?? 'GET').toUpperCase() === 'GET' &&
+    !headers.has('Authorization') &&
+    /^\/(categories|products)(?:\/[^?]*)?(?:\?|$)/.test(path);
+  try {
+    const response = await fetch(`${base}${path}`, {
+      cache: typeof window !== 'undefined' && publicRead ? 'no-cache' : 'no-store',
+      ...init,
+      signal: controller.signal,
+      headers
+    });
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as {
+        message?: string | string[];
+      } | null;
+      const message = Array.isArray(body?.message) ? body.message.join(', ') : body?.message;
+      throw new ApiError(message || `La requête a échoué (${response.status}).`, response.status);
+    }
+    if (response.status === 204) return undefined as T;
+    return (await response.json()) as T;
+  } finally {
+    clearTimeout(timeout);
+    init.signal?.removeEventListener('abort', cancelled);
   }
-  if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
 }
 
+const millimesFormatter = new Intl.NumberFormat('fr-TN', {
+  minimumFractionDigits: 3,
+  maximumFractionDigits: 3
+});
 export function formatMillimes(value: number): string {
-  return new Intl.NumberFormat('fr-TN', {
-    minimumFractionDigits: 3,
-    maximumFractionDigits: 3
-  }).format(value / 1000);
+  return millimesFormatter.format(value / 1000);
 }
 
 export function toSlug(value: string): string {

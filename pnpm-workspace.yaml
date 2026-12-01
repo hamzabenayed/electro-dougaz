@@ -4,3 +4,8 @@ packages:
 
 onlyBuiltDependencies:
   - sharp
+
+# Nest CLI 11 still pins an affected glob. Keep this scoped to build tooling;
+# remove when CLI 11 adopts glob >=14.0.6 (covered by cli-glob.test.ts).
+overrides:
+  '@nestjs/cli@11>glob': 14.0.7

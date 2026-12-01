@@ -16,6 +16,7 @@ export async function CatalogBrowser({
   const value = (key: string) => (typeof params[key] === 'string' ? params[key] : '');
   const query = new URLSearchParams({
     limit: '24',
+    view: 'summary',
     offset: String((Math.max(1, Math.min(10000, Math.floor(Number(value('page')) || 1))) - 1) * 24)
   });
   const q = value('q').trim().slice(0, 100),

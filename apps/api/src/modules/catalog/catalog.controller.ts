@@ -11,7 +11,8 @@ import {
   Req,
   UseGuards,
   Delete,
-  Res
+  Res,
+  Headers
 } from '@nestjs/common';
 import { AuthGuard, type AuthenticatedRequest } from '../auth/auth.guard.js';
 import { requireManager } from '../auth/authorization.js';
@@ -26,6 +27,8 @@ import {
   PromotionScheduleDto,
   AccessoriesDto
 } from './catalog.dto.js';
+import { MediaQueryDto } from './catalog.dto.js';
+import { publicJson, PUBLIC_REVALIDATE } from './public-cache.js';
 import { CatalogService } from './catalog.service.js';
 import { MediaService } from './media.service.js';
 import type { FastifyReply } from 'fastify';
@@ -48,8 +51,12 @@ export class CatalogController {
     return this.catalog.saveAccessories(id, body.ids, request.admin.id);
   }
   @Get('products/:slug/accessories')
-  publicAccessories(@Param('slug') slug: string) {
-    return this.catalog.publicAccessories(slug);
+  async publicAccessories(
+    @Param('slug') slug: string,
+    @Res() response: FastifyReply,
+    @Headers('if-none-match') condition?: string
+  ) {
+    return publicJson(response, await this.catalog.publicAccessories(slug), condition);
   }
   @Put('admin/products/:id/promotion-schedule')
   @UseGuards(AuthGuard)
@@ -87,17 +94,20 @@ export class CatalogController {
   }
   @Get('media/:id') async image(
     @Param('id', ParseUUIDPipe) id: string,
-    @Res() response: FastifyReply
+    @Res() response: FastifyReply,
+    @Query() query: MediaQueryDto = {},
+    @Headers('if-none-match') condition?: string
   ) {
-    const bytes = await this.media.read(id);
+    const { bytes, etag } = await this.media.publicImage(id, query.width, condition);
     response
       .header('Content-Type', 'image/webp')
       // The public shop and API can live on different origins (Netlify / Render).
       // Set this only after read() has checked product/category visibility.
       .header('Cross-Origin-Resource-Policy', 'cross-origin')
-      .header('Cache-Control', 'no-store')
+      .header('Cache-Control', PUBLIC_REVALIDATE)
+      .header('ETag', etag)
       .header('X-Content-Type-Options', 'nosniff');
-    return response.send(bytes);
+    return bytes ? response.send(bytes) : response.code(304).send();
   }
   @Get('admin/media/:id') @UseGuards(AuthGuard) async adminImage(
     @Param('id', ParseUUIDPipe) id: string,
@@ -107,14 +117,25 @@ export class CatalogController {
     response.header('Content-Type', 'image/webp').header('Cache-Control', 'private, no-store');
     return response.send(bytes);
   }
-  @Get('categories') categories() {
-    return this.catalog.categories();
+  @Get('categories') async categories(
+    @Res() response: FastifyReply,
+    @Headers('if-none-match') condition?: string
+  ) {
+    return publicJson(response, await this.catalog.categories(), condition);
   }
-  @Get('products') products(@Query() query: CatalogQueryDto) {
-    return this.catalog.publicProducts(query);
+  @Get('products') async products(
+    @Query() query: CatalogQueryDto,
+    @Res() response: FastifyReply,
+    @Headers('if-none-match') condition?: string
+  ) {
+    return publicJson(response, await this.catalog.publicProducts(query), condition);
   }
-  @Get('products/:slug') product(@Param('slug') slug: string) {
-    return this.catalog.publicProduct(slug);
+  @Get('products/:slug') async product(
+    @Param('slug') slug: string,
+    @Res() response: FastifyReply,
+    @Headers('if-none-match') condition?: string
+  ) {
+    return publicJson(response, await this.catalog.publicProduct(slug), condition);
   }
   @Get('admin/categories') @UseGuards(AuthGuard) adminCategories() {
     return this.catalog.categories(true);

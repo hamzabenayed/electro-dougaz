@@ -6,14 +6,16 @@ import { PageShell } from '../../components/page-shell';
 import { useCart } from '../../components/cart-context';
 
 export default function CartPage() {
-  const { lines, total, update, remove } = useCart();
+  const { lines, total, update, remove, hydrated } = useCart();
   return (
     <PageShell>
       <section className="page-heading">
         <p className="section-kicker">Votre sélection</p>
         <h1>Panier</h1>
       </section>
-      {lines.length === 0 ? (
+      {!hydrated ? (
+        <p role="status">Chargement de votre panier…</p>
+      ) : lines.length === 0 ? (
         <div className="empty-state">
           <h2>Votre panier est vide</h2>
           <p>Découvrez nos produits et ajoutez ceux qui vous plaisent.</p>

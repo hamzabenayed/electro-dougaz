@@ -2,12 +2,13 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
-import { useCart } from './cart-context';
+import { useCart, useCartDrawer } from './cart-context';
 import { ProductImage } from './product-image';
 import { formatPrice } from '../lib/catalog';
 
 export function CartDrawer() {
-  const { isOpen, closeCart, lines, count, total, update, remove, hydrated } = useCart();
+  const { lines, count, total, update, remove, hydrated } = useCart();
+  const { isOpen, closeCart } = useCartDrawer();
   const dialog = useRef<HTMLDialogElement>(null);
   const pathname = usePathname();
   useEffect(() => {

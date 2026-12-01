@@ -36,7 +36,10 @@ export function StoreSearch({
   const href = `/recherche${term ? `?q=${encodeURIComponent(term)}` : ''}`;
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      categories.current = null;
+      return;
+    }
     const controller = new AbortController();
     let current = true;
     let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -49,7 +52,7 @@ export function StoreSearch({
             : apiRequest<ApiCategory[]>('/categories', { signal: controller.signal }),
           term
             ? apiRequest<ApiProduct[]>(
-                `/products?${new URLSearchParams({ q: term, limit: '6' })}`,
+                `/products?${new URLSearchParams({ q: term, limit: '6', view: 'summary' })}`,
                 { signal: controller.signal }
               )
             : Promise.resolve([] as ApiProduct[])
@@ -247,7 +250,12 @@ export function StoreSearch({
                 >
                   {product ? (
                     <span className="search-option-image">
-                      <ProductImage slug={product.slug} name="" imageId={product.images?.[0]?.id} />
+                      <ProductImage
+                        slug={product.slug}
+                        name=""
+                        imageId={product.images?.[0]?.id}
+                        sizes="48px"
+                      />
                     </span>
                   ) : (
                     <span className="search-option-icon" aria-hidden="true">

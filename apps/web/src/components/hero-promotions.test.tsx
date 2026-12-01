@@ -73,3 +73,23 @@ it('has no unnecessary controls for one offer and renders nothing for none', () 
   rerender(<HeroPromotions products={[]} />);
   expect(screen.queryByRole('region')).toBeNull();
 });
+it('pauses rotation while the hero is outside the viewport', () => {
+  let visibility: (entries: Array<{ isIntersecting: boolean }>) => void = () => {};
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(callback: typeof visibility) {
+        visibility = callback;
+      }
+      observe() {}
+      disconnect() {}
+    }
+  );
+  render(<HeroPromotions products={offers} />);
+  act(() => visibility([{ isIntersecting: false }]));
+  void act(() => vi.advanceTimersByTime(18000));
+  expect(screen.getByRole('heading').textContent).toBe(offers[0].name);
+  act(() => visibility([{ isIntersecting: true }]));
+  void act(() => vi.advanceTimersByTime(6000));
+  expect(screen.getByRole('heading').textContent).toBe(offers[1].name);
+});

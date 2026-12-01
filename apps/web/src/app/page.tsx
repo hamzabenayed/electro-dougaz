@@ -122,9 +122,11 @@ function Brand() {
 
 export default async function HomePage() {
   const [records, categoryRecords, offers] = await Promise.all([
-    apiRequest<ApiProduct[]>('/products?limit=8'),
+    apiRequest<ApiProduct[]>('/products?limit=8&view=summary'),
     apiRequest<ApiCategory[]>('/categories'),
-    apiRequest<ApiProduct[]>('/products?promotion=1&available=1&limit=100').catch(() => [])
+    apiRequest<ApiProduct[]>('/products?promotion=1&available=1&limit=8&view=summary').catch(
+      () => []
+    )
   ]);
   const products = records.map(fromApiProduct);
   const heroOffers = selectHeroPromotions(offers.map(fromApiProduct));
