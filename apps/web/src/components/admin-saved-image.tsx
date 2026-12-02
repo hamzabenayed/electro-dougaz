@@ -1,14 +1,12 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { apiBaseUrl } from '../lib/api';
-import { getAdminToken } from '../lib/admin-session';
 export function AdminSavedImage({ id, alt }: { id: string; alt: string }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
     let active = true,
       objectUrl = '';
-    void fetch(`${apiBaseUrl}/admin/media/${encodeURIComponent(id)}`, {
-      headers: { Authorization: `Bearer ${getAdminToken() ?? ''}` },
+    void fetch(`/api/admin/media/${encodeURIComponent(id)}`, {
+      headers: { 'X-Admin-Request': '1' },
       cache: 'no-store'
     })
       .then((response) => {

@@ -4,8 +4,8 @@ import { AdminIcon } from './admin-icon';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { apiRequest, toSlug, type ApiCategory, type ApiProduct } from '../lib/api';
-import { getAdminToken } from '../lib/admin-session';
+import { toSlug, type ApiCategory, type ApiProduct } from '../lib/api';
+import { adminRequest } from '../lib/admin-api';
 import { ProductPrice, ProductPromotion } from './product-promotion';
 import { getPromotion } from '../lib/promotion';
 import { AdminProductOptions } from './admin-product-options';
@@ -62,9 +62,7 @@ export function AdminProductForm({
   const [removedImages, setRemovedImages] = useState<string[]>([]);
 
   useEffect(() => {
-    apiRequest<ApiCategory[]>('/admin/categories', {
-      headers: { Authorization: `Bearer ${getAdminToken()}` }
-    })
+    adminRequest<ApiCategory[]>('/admin/categories')
       .then(setCategories)
       .catch((reason) =>
         setError(reason instanceof Error ? reason.message : 'Impossible de charger les catégories.')
@@ -108,8 +106,6 @@ export function AdminProductForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
-    const token = getAdminToken();
-    if (!token) return setError('Votre session a expiré. Reconnectez-vous avant d’enregistrer.');
     const data = new FormData(event.currentTarget);
     const nameValue = data.get('name');
     const name = typeof nameValue === 'string' ? nameValue.trim() : '';
@@ -161,12 +157,11 @@ export function AdminProductForm({
       return setError('Indiquez un prix promotionnel inférieur au prix avant promotion.');
     setSubmitting(true);
     try {
-      const saved = await apiRequest<{
+      const saved = await adminRequest<{
         id: string;
         variantIds?: Array<{ id: string; sku: string }>;
       }>(savedId.current ? `/admin/products/${savedId.current}` : '/admin/products', {
         method: savedId.current ? 'PUT' : 'POST',
-        headers: { Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           categoryId: data.get('categoryId'),
           name,
@@ -189,9 +184,8 @@ export function AdminProductForm({
       savedId.current = saved.id;
       savedVariants.current = saved.variantIds ?? [];
       for (const id of removedImages) {
-        await apiRequest(`/admin/products/${saved.id}/images/${id}`, {
-          method: 'DELETE',
-          headers: { Authorization: `Bearer ${token}` }
+        await adminRequest(`/admin/products/${saved.id}/images/${id}`, {
+          method: 'DELETE'
         });
         setRemovedImages((current) => current.filter((value) => value !== id));
       }
@@ -204,9 +198,8 @@ export function AdminProductForm({
           reader.onerror = () => reject(new Error('Lecture de la photo impossible'));
           reader.readAsDataURL(image.file);
         });
-        await apiRequest(`/admin/products/${saved.id}/images`, {
+        await adminRequest(`/admin/products/${saved.id}/images`, {
           method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
           body: JSON.stringify({ data: encoded, alt: name })
         });
         uploadedIds.current.add(image.id);

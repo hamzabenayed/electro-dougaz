@@ -1,5 +1,7 @@
 // Synthetic read-only catalogue for browser tests. Never connects to the shop database.
 const { createServer } = require('node:http');
+const { randomBytes } = require('node:crypto');
+const sessions = new Map();
 const category = { id: 'category', name: 'Smartphones', slug: 'smartphones' };
 const variants = [
   {
@@ -56,8 +58,52 @@ const settings = {
   deliveryMillimes: 8000,
   deliveryEstimate: '2 à 4 jours ouvrables'
 };
-createServer((req, res) => {
+createServer(async (req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1:4101');
+  // Synthetic authentication for end-to-end cookie/proxy tests; no real account or DB.
+  if (url.pathname.startsWith('/api/v1/admin/')) {
+    res.setHeader('Content-Type', 'application/json');
+    if (url.pathname === '/api/v1/admin/auth/login' && req.method === 'POST') {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      let input;
+      try {
+        input = JSON.parse(body);
+      } catch {
+        input = {};
+      }
+      if (
+        input.email !== 'session@fixture.invalid' ||
+        input.password !== 'Fixture-Only-Password!'
+      ) {
+        res.statusCode = 401;
+        return res.end(JSON.stringify({ message: 'Identifiants invalides' }));
+      }
+      const token = randomBytes(32).toString('base64url');
+      const expiresAt = new Date(
+        Date.now() + (input.rememberMe ? 30 * 24 : 8) * 3600000
+      ).toISOString();
+      sessions.set(token, expiresAt);
+      return res.end(
+        JSON.stringify({ token, expiresAt, user: { role: 'owner', displayName: 'Fixture' } })
+      );
+    }
+    const token = req.headers.authorization?.replace(/^Bearer /, '');
+    if (!sessions.has(token) || Date.parse(sessions.get(token)) <= Date.now()) {
+      res.statusCode = 401;
+      return res.end(JSON.stringify({ message: 'Session expirée' }));
+    }
+    if (url.pathname === '/api/v1/admin/auth/logout') {
+      sessions.delete(token);
+      res.statusCode = 204;
+      return res.end();
+    }
+    return res.end(
+      JSON.stringify(
+        url.pathname.endsWith('/auth/me') ? { role: 'owner', displayName: 'Fixture' } : []
+      )
+    );
+  }
   let data;
   if (url.pathname === '/api/v1/categories') data = [category];
   else if (url.pathname === '/api/v1/products/smartphone-demo') data = product;

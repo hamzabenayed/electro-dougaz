@@ -43,7 +43,7 @@ for (const width of [320, 360, 768, 1024, 1440, 1920])
       const errors: string[] = [];
       page.on('pageerror', (e) => errors.push(e.message));
       let entries: Array<Record<string, unknown>> = [];
-      await page.route('**/api/v1/**', async (route) => {
+      await page.route(/\/api\/(?:v1\/|admin\/)/, async (route) => {
         const url = new URL(route.request().url()),
           path = url.pathname;
         let data: unknown = [];

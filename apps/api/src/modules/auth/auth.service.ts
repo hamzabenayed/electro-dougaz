@@ -20,7 +20,8 @@ export class AuthService {
 
   async login(
     email: string,
-    password: string
+    password: string,
+    rememberMe = false
   ): Promise<{ token: string; expiresAt: string; user: AuthenticatedAdmin }> {
     const result = await this.database.query<UserRow>(
       'SELECT id, email, display_name, password_hash, role, is_active FROM admin_users WHERE email = lower($1)',
@@ -30,7 +31,7 @@ export class AuthService {
     if (!user || !user.is_active || !(await verifyPassword(password, user.password_hash)))
       throw new UnauthorizedException('Identifiants invalides');
     const token = randomBytes(32).toString('base64url');
-    const expiresAt = new Date(Date.now() + 8 * 60 * 60 * 1000);
+    const expiresAt = new Date(Date.now() + (rememberMe ? 30 * 24 : 8) * 60 * 60 * 1000);
     await this.database.query(
       'INSERT INTO admin_sessions(user_id, token_hash, expires_at) VALUES ($1, $2, $3)',
       [user.id, tokenHash(token), expiresAt]

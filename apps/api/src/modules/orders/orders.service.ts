@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -194,7 +194,9 @@ export class OrdersService {
         throw new ConflictException(
           'Le prix ou les frais ont changé. Actualisez le récapitulatif avant de confirmer.'
         );
-      const reference = `ED-${new Date().getUTCFullYear()}-${randomBytes(12).toString('hex').toUpperCase()}`;
+      const { reference } = (
+        await client.query<{ reference: string }>('SELECT next_order_reference() AS reference')
+      ).rows[0]!;
       const status = 'pending';
       const order = (
         await client.query<OrderRow>(
@@ -383,14 +385,17 @@ export class OrdersService {
             'Le suivi de livraison de cette commande est géré par Boxly. Synchronisez le suivi.'
           );
       }
-      if (next !== 'cancelled' && next !== 'confirmed' && this.boxly) {
+      if (next !== 'cancelled' && next !== 'confirmed') {
         const cancellation = await client.query(
-          'SELECT order_id FROM boxly_shipments WHERE order_id=$1 AND cancellation_state IS NOT NULL',
-          [id]
+          `SELECT order_id FROM boxly_shipments WHERE order_id=$1 AND (
+            cancellation_state IS NOT NULL OR
+            ($2::text='preparing' AND (carrier_status='annule' OR tracking->>'statut'='annule'))
+          )`,
+          [id, next]
         );
         if (cancellation.rows.length)
           throw new ConflictException(
-            'Annulation Boxly engagée : vérifiez le colis avant toute progression de commande.'
+            'Colis annulé chez Boxly ou annulation engagée : vérifiez le colis avant toute progression de commande.'
           );
       }
       if (next === 'cancelled' && this.boxly) {

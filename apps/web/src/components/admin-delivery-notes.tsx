@@ -22,6 +22,7 @@ export function AdminDeliveryNotes({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [prepared, setPrepared] = useState(false);
+  const [kind, setKind] = useState<'delivery' | 'combined'>('combined');
   const pending = useRef(false);
   async function prepare(mode: 'selection' | 'dates') {
     if (pending.current) return;
@@ -70,6 +71,16 @@ export function AdminDeliveryNotes({
         par nom / référence ne s’applique pas à l’export par période.
       </p>
       <div className="operations-actions">
+        <label>
+          Document à imprimer
+          <select
+            value={kind}
+            onChange={(event) => setKind(event.target.value as 'delivery' | 'combined')}
+          >
+            <option value="combined">Facture / Bon de livraison</option>
+            <option value="delivery">Bon de livraison seul</option>
+          </select>
+        </label>
         <button
           className="admin-primary-button"
           disabled={busy || !selected.length}
@@ -117,6 +128,7 @@ export function AdminDeliveryNotes({
         <OrderDocument
           key={order.id}
           order={order}
+          kind={kind}
           collected={order.collectedMillimes}
           refunded={order.refundedMillimes}
           onLogoReady={() => setReady((ids) => (ids.includes(order.id) ? ids : [...ids, order.id]))}

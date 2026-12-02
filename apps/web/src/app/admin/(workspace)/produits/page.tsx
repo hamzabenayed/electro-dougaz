@@ -6,8 +6,8 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { AdminIcon } from '../../../../components/admin-icon';
 import { AdminPageHeader, StatusBadge } from '../../../../components/admin-ui';
-import { apiRequest, formatMillimes, type ApiProduct } from '../../../../lib/api';
-import { getAdminToken } from '../../../../lib/admin-session';
+import { formatMillimes, type ApiProduct } from '../../../../lib/api';
+import { adminRequest } from '../../../../lib/admin-api';
 
 export default function ProductsPage() {
   const [query, setQuery] = useState('');
@@ -18,19 +18,12 @@ export default function ProductsPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    const token = getAdminToken();
-    if (!token) {
-      setError('Session expirée. Reconnectez-vous.');
-      setLoading(false);
-      return;
-    }
     let active = true;
     setLoading(true);
     setError('');
     const timer = setTimeout(() => {
-      void apiRequest<ApiProduct[]>(
-        `/admin/products?limit=30&offset=${offset}&q=${encodeURIComponent(query)}&stock=${stock}`,
-        { headers: { Authorization: `Bearer ${token}` } }
+      void adminRequest<ApiProduct[]>(
+        `/admin/products?limit=30&offset=${offset}&q=${encodeURIComponent(query)}&stock=${stock}`
       )
         .then((data) => {
           if (active) setProducts(data);

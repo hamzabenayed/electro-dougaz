@@ -29,6 +29,8 @@ export function AdminOrders() {
   }
   const wholePageSelected =
     orders.length > 0 && orders.every((order) => selected.includes(order.id));
+  const pagePartiallySelected =
+    !wholePageSelected && orders.some((order) => selected.includes(order.id));
   const pageExceedsLimit = new Set([...selected, ...orders.map((order) => order.id)]).size > 50;
   useEffect(() => {
     let active = true;
@@ -139,6 +141,9 @@ export function AdminOrders() {
               <input
                 type="checkbox"
                 aria-label="Sélectionner cette page"
+                ref={(input) => {
+                  if (input) input.indeterminate = pagePartiallySelected;
+                }}
                 checked={wholePageSelected}
                 disabled={!orders.length || !!error || (pageExceedsLimit && !wholePageSelected)}
                 onChange={(event) =>
@@ -149,7 +154,7 @@ export function AdminOrders() {
                   )
                 }
               />
-              Sélectionner cette page
+              <span>Sélectionner cette page</span>
             </label>
             <span role="status">{selected.length}/50 commande(s) sélectionnée(s)</span>
           </div>
@@ -244,6 +249,9 @@ export function AdminOrderDetail({ id }: Readonly<{ id: string }>) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+  const carrierCancelled =
+    order?.boxly?.shipment?.carrierStatus === 'annule' ||
+    order?.boxly?.shipment?.tracking?.statut === 'annule';
   useEffect(() => {
     adminRequest<ApiOrder>(`/admin/orders/${id}`)
       .then((loaded) => {
@@ -354,6 +362,7 @@ export function AdminOrderDetail({ id }: Readonly<{ id: string }>) {
                       }
                       disabled={
                         busy ||
+                        (status === 'preparing' && carrierCancelled) ||
                         (status !== 'cancelled' &&
                           Boolean(order.boxly?.shipment?.cancellationState)) ||
                         (status === 'confirmed' &&
@@ -380,6 +389,13 @@ export function AdminOrderDetail({ id }: Readonly<{ id: string }>) {
                     </button>
                   ))}
               </div>
+              {carrierCancelled && ['confirmed', 'preparing'].includes(order.status) && (
+                <p role="status">
+                  Boxly signale ce colis annulé. La mise en préparation est bloquée. Vérifiez le
+                  colis chez Boxly et sa présence en boutique avant toute annulation locale. Aucun
+                  stock ni paiement n’est modifié automatiquement.
+                </p>
+              )}
               {order.boxly?.shipment && (
                 <p>
                   Les statuts d’expédition et de livraison viennent de Boxly. La préparation et la

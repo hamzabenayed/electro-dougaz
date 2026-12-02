@@ -5,6 +5,7 @@ import type { ApiOrder } from '../lib/orders';
 import { AdminOrderFinance } from './admin-order-finance';
 import { OrderTraceability } from './order-traceability';
 import { OrderDocument } from './order-document';
+import { AdminOrderDetail } from './admin-orders';
 
 vi.mock('../lib/admin-api', () => ({ adminRequest: vi.fn() }));
 afterEach(() => {
@@ -78,6 +79,45 @@ it('keeps archived events omitted by the latest response and deduplicates snapsh
   expect(screen.getByText('Système — synchronisation Boxly')).toBeTruthy();
   expect(screen.getAllByText(/Archivé dans notre plateforme/)).toHaveLength(2);
 });
+it.each(['carrierStatus', 'tracking'] as const)(
+  'blocks preparation from external cancellation in %s even if local cancellation was never requested',
+  async (source) => {
+    const shipment = order.boxly!.shipment!;
+    const cancelled: ApiOrder = {
+      ...order,
+      status: 'confirmed',
+      boxly: {
+        ...order.boxly!,
+        enabled: false,
+        shipment: {
+          ...shipment,
+          cancellationState: null,
+          carrierStatus: source === 'carrierStatus' ? 'annule' : null,
+          tracking:
+            source === 'tracking'
+              ? { reference: shipment.reference!, statut: 'annule', historique: [] }
+              : null
+        }
+      }
+    };
+    vi.mocked(adminRequest).mockImplementation((path) =>
+      Promise.resolve(path.endsWith('/payments') ? [] : cancelled)
+    );
+    render(<AdminOrderDetail id={order.id} />);
+    const prepare = await screen.findByRole<HTMLButtonElement>('button', {
+      name: 'En préparation'
+    });
+    expect(prepare.disabled).toBe(true);
+    expect(screen.getByText(/La mise en préparation est bloquée/)).toBeTruthy();
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Annulée' }).disabled
+    ).toBe(true);
+    expect(
+      vi.mocked(adminRequest).mock.calls.every(([, init]) => !init?.method || init.method === 'GET')
+    ).toBe(true);
+  }
+);
+
 it('makes Boxly finances read-only while retaining old payment records', async () => {
   vi.mocked(adminRequest).mockResolvedValue([
     {

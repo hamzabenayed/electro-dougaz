@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AdminBoxly } from './admin-boxly';
 import type { ApiOrder } from '../lib/orders';
-import { initialBoxlyDraft, boxlyOptions, boxlyPreview } from '../lib/boxly';
+import { initialBoxlyDraft, boxlyFields, boxlyOptions, boxlyPreview } from '../lib/boxly';
 afterEach(cleanup);
 const order: ApiOrder = {
   id: 'order-id',
@@ -25,6 +25,60 @@ const order: ApiOrder = {
   boxly: { enabled: true, codMode: 'order_total', shipment: null }
 };
 const draftProps = { parcel: initialBoxlyDraft(order), setParcel: vi.fn() };
+it.each(['preview', 'saved'])(
+  'shows readable labels and values without technical field names in the %s payload',
+  (mode) => {
+    const payload = boxlyPreview(order, 'Sfax', draftProps.parcel);
+    const displayedOrder: ApiOrder =
+      mode === 'saved'
+        ? {
+            ...order,
+            status: 'confirmed',
+            boxly: {
+              ...order.boxly!,
+              shipment: {
+                state: 'created',
+                reference: 'BX1000250',
+                carrierStatus: 'en_attente',
+                errorCode: null,
+                city: 'Sfax',
+                cod: '45.5',
+                updatedAt: '2026-12-01',
+                submittedPayload: payload
+              }
+            }
+          }
+        : order;
+    const { container } = render(
+      <AdminBoxly
+        {...draftProps}
+        order={displayedOrder}
+        city="Sfax"
+        setCity={vi.fn()}
+        busy={false}
+        refresh={vi.fn()}
+      />
+    );
+    const details = container.querySelector('.admin-boxly-payload')!;
+    expect(details).not.toBeNull();
+    expect(Array.from(details.querySelectorAll('dt'), (label) => label.textContent)).toEqual(
+      boxlyFields.map(([, label]) => label)
+    );
+    expect(details.querySelector('code')).toBeNull();
+    expect(Array.from(details.querySelectorAll('dd'), (value) => value.textContent)).toEqual(
+      boxlyFields.map(([key]) => {
+        const value = payload[key];
+        return value === undefined || value === null || value === ''
+          ? 'Non transmis'
+          : typeof value === 'boolean'
+            ? value
+              ? 'Oui'
+              : 'Non'
+            : String(value);
+      })
+    );
+  }
+);
 it('labels the city input and explains transmission and COD', () => {
   const setCity = vi.fn();
   render(
@@ -116,7 +170,7 @@ it('maps optional fields without inventing weight or sending empty strings', () 
   expect(() => boxlyOptions({ ...parcel, pieces: '1.5' })).toThrow();
 });
 
-it('shows all 14 API fields and accessible controls for optional details', () => {
+it('shows all 14 readable field labels and accessible controls for optional details', () => {
   render(
     <AdminBoxly
       {...draftProps}
@@ -127,7 +181,7 @@ it('shows all 14 API fields and accessible controls for optional details', () =>
       refresh={vi.fn()}
     />
   );
-  expect(document.querySelectorAll('.admin-boxly-payload code')).toHaveLength(14);
+  expect(document.querySelectorAll('.admin-boxly-payload dt')).toHaveLength(14);
   expect(screen.getByLabelText(/Deuxième téléphone/)).toBeTruthy();
   fireEvent.click(screen.getByLabelText('Colis fragile'));
   expect(draftProps.setParcel).toHaveBeenCalledWith(expect.objectContaining({ fragile: true }));

@@ -1,5 +1,44 @@
 # Electro Dougaz
 
+## Order documents, yearly numbering and persistent admin sessions (2026-12-02)
+
+- The default individual document and batch export combine **Facture / Bon de livraison**:
+  customer/address, order reference/date, item SKU/variant names, quantities, unit prices,
+  line totals, subtotal, delivery fee, total and delivery/receipt signatures. The separate
+  delivery note and individual summary remain available. No stamp charge is added.
+  On phones, document items use labelled rows so prices stay readable; printing keeps
+  the column-based A4 layout and starts each order on a new page.
+  These are live commercial order documents, not immutable fiscal invoices or proof of
+  payment; the explicit non-fiscal notice remains. Seller tax identity, tax rules and a
+  legally validated fiscal invoice workflow are not configured by this change.
+- Apply `apps/shared/migrations/20261202010000_order_numbering.sql` **before deploying the API**.
+  New orders receive `ED-YYYY-000001`, incrementing transactionally per year. The year
+  changes at midnight **Africa/Tunis**, including when UTC is still December 31.
+  Simultaneous orders cannot receive the same number; idempotent checkout retries reuse
+  the original reference and rolled-back checkouts do not consume a number. Cancelled
+  orders retain their numbers. Existing references are deliberately not renumbered.
+  This is order numbering, not a separate fiscal invoice-number sequence.
+- Admin login offers **Rester connecté pendant 30 jours** for personal devices; without
+  it, the server session lasts at most 8 hours and the cookie has no persistent expiry.
+  Logout revokes the session in PostgreSQL; expiry and inactive accounts are enforced
+  server-side. No password or bearer is stored in localStorage/sessionStorage.
+- Next.js `/api/admin/*` proxies authenticated requests using an HttpOnly, SameSite=Strict
+  cookie (Secure and `__Host-` prefixed in production). Mutations require the same Origin
+  and all requests require a custom header. Upstream redirects are refused, tokens stay
+  server-side, responses are no-store, uploads and idempotency keys are preserved.
+  Both the frontend **and** API must be deployed. Existing browser sessions require one
+  new login. Production frontend must use HTTPS and a running Next.js server/runtime
+  (Netlify Next runtime or the existing standalone deployment; not a static export).
+  On the VPS, also deploy/reload `infrastructure/nginx/nginx.conf`: `/api/admin/` must
+  reach Next.js, while `/api/v1/` continues to reach the API. Terminate production HTTPS
+  at the trusted reverse proxy and preserve the original Host and protocol.
+- **No new environment variables.** The proxy uses existing `API_INTERNAL_BASE_URL` when
+  set, otherwise `NEXT_PUBLIC_API_BASE_URL`; ensure that URL is reachable from the frontend
+  server and includes `/api/v1`. Public storefront requests remain unchanged.
+- Regression coverage includes document totals/signatures/no stamp, same-origin cookie
+  security, expiry/logout, uploads, and opt-in local PostgreSQL concurrency/year-boundary
+  tests using `TEST_BOXLY_DATABASE_URL` (never the production database or `.env`).
+
 ## Security dependency maintenance (2026-12-01)
 
 The security update keeps the existing framework major versions: Next.js **16.4.6**,
@@ -340,7 +379,10 @@ The responsive administration workspace starts at `/admin/connexion`. It is desi
 
 Administrator login/logout, product creation/editing/listing, category creation, inventory adjustment, dashboard summaries, order lists/details/status updates and customer tracking use the database-backed API. Drafts remain admin-only; published products appear on all storefront catalogue pages. Store settings are editable by the owner; other staff see public settings read-only. The Équipe page and navigation entry have been removed; existing administrator accounts and server-side role permissions are unchanged. Selected photos are uploaded on save; local public/products files remain a fallback. Before production, MFA, account recovery, durable shared media storage/backups, and complete role-aware UI handling are still required. ClicToPay credentials must remain in server-side secret storage and must never be exposed to the browser or committed to source control.
 
-For the current local prototype the bearer token is kept in `sessionStorage`, so it is cleared when the browser session ends. Production must move the admin session to a secure, `HttpOnly`, `SameSite` cookie with CSRF protection; browser JavaScript must not receive long-lived administrator credentials.
+The admin browser uses the same-origin Next.js proxy and a secure production `HttpOnly`,
+`SameSite=Strict` cookie with Origin/custom-header CSRF protection. Bearer tokens remain
+server-side; opt-in persistent sessions expire after 30 days and logout revokes them.
+See the deployment notes at the top of this README before updating the frontend and API.
 
 ## Local cash-on-delivery test flow
 
@@ -927,6 +969,37 @@ The saved request preview is the exact outbound snapshot, **not proof that every
 
 All four endpoints require admin authentication and return `Cache-Control: private, no-store`. Raw carrier responses/unknown fields are not forwarded. The newly added HTTP client bounds JSON responses to 2 MB. Full Boxly field schemas, supported status enumeration, error schemas, weight units, label-file contract, pagination request, webhooks and idempotency keys remain undocumented in the supplied extract. Unknown valid status codes are retained without guessing store transitions.
 
+Boxly field cards in both the confirmation preview and saved shipment display only readable
+French labels and their values. Technical API identifiers (such as `destinataire_nom`) are not
+shown beneath labels. This is display-only: all payload keys, stored data and carrier mappings
+remain unchanged. Component tests verify all labels and values in both views.
+
+#### Carrier cancellation and preparation
+
+A parcel cancelled directly in Boxly can have `carrierStatus=annule` while the local
+`cancellationState` remains unset. The order detail disables **En préparation** when either
+the stored carrier status or tracking snapshot says `annule`, and explains the block. The API
+enforces the same rule inside the order transaction, even when the Boxly integration is disabled
+or its optional service is absent; stale browser state cannot bypass the stored cancellation.
+Existing guards for requested/uncertain/confirmed local cancellation remain in place.
+This does not auto-cancel the shop order, confirm physical possession, restore stock, issue a
+refund, or authorize local cancellation from carrier status alone. Direct Boxly cancellations
+still require reconciliation before local cancellation; physical-return handling is unchanged.
+Changes at Boxly can only be recognized after a successful tracking sync. No migration or new
+environment variable is required; deploy the API and frontend.
+
+#### Compact order selection
+
+The order-list selection column contains checkboxes only, not product thumbnails or empty image
+placeholders. The page-selection control keeps its label inline with an 18px checkbox inside
+a minimum 44px clickable label. Scoped selection styles take precedence over general admin
+form input/label styles, including after navigation. The selection count wraps on narrow screens;
+the page checkbox shows a mixed state when only some visible orders are selected. Keyboard
+Space, label clicks, select-all/clear and the existing 50-order limit remain supported.
+Browser regression checks cover 320/390/768/1440px in light and dark themes, sizing, alignment,
+partial selection, image-free rows and batch delivery-note preparation. No migration or environment
+change is needed; rebuild/deploy the frontend for this UI change.
+
 #### Safe bordereau diagnostics
 
 If Boxly returns JSON that fails bordereau validation, the authenticated endpoint still returns
@@ -939,7 +1012,15 @@ reference/format mismatches are distinguished from missing or malformed fields.
 
 No actual values, parcel/order references, customer details, API keys, unknown field names or
 raw carrier responses are included or logged. Validation remains strict: this diagnostic does
-not guess a mapping, coerce types, recreate parcels or change shipment/payment/order state.
+not guess unknown mappings, recreate parcels or change shipment/payment/order state.
+The confirmed bordereau weight representation is handled explicitly: `poids` may be a positive
+number or a positive decimal string (for example `"1.200"`), normalized to a number for display.
+String inputs must match the complete decimal syntax and be at most 64 characters; empty,
+zero, negative, non-finite, whitespace-padded, scientific/hexadecimal and unit-suffixed values
+remain rejected. No weight default is invented. Optional null/missing weight stays omitted.
+This compatibility rule applies only to bordereau reads, not parcel creation or other fields;
+the original carrier payload is not mutated. Regression tests cover accepted/rejected formats
+and confirm that a successful read performs no shipment writes or parcel recreation.
 Other carrier endpoints retain their generic validation errors. Network failures, non-2xx
 carrier responses and non-JSON bodies still use the existing generic transport error.
 

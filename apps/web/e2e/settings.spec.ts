@@ -21,7 +21,7 @@ test('owner saves settings, reloads them, cancels a draft, and sees public infor
   );
   let stored = { ...initial };
   let writes = 0;
-  await page.route('**/api/v1/**', async (route) => {
+  await page.route(/\/api\/(?:v1\/|admin\/)/, async (route) => {
     const endpoint = new URL(route.request().url()).pathname;
     if (endpoint.endsWith('/auth/me')) return route.fulfill({ json: { role: 'owner' } });
     if (endpoint.endsWith('/admin/settings')) {
@@ -69,7 +69,7 @@ test('staff settings view is read-only and excludes internal notification settin
     sessionStorage.setItem('electro-dougaz-admin-token', 'fixture-token')
   );
   let privateRequests = 0;
-  await page.route('**/api/v1/**', async (route) => {
+  await page.route(/\/api\/(?:v1\/|admin\/)/, async (route) => {
     const endpoint = new URL(route.request().url()).pathname;
     if (endpoint.endsWith('/admin/settings')) privateRequests++;
     await route.fulfill({

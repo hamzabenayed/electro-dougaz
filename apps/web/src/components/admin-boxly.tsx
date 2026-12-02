@@ -12,10 +12,7 @@ function PayloadDetails({ payload }: { payload: BoxlyCreationPayload }) {
         const value = payload[key];
         return (
           <div key={key}>
-            <dt>
-              {label}
-              <code>{key}</code>
-            </dt>
+            <dt>{label}</dt>
             <dd>
               {value === undefined || value === null || value === ''
                 ? 'Non transmis'

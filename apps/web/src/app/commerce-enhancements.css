@@ -330,7 +330,7 @@
 .stock-history td {
   overflow-wrap: anywhere;
 }
-.order-select {
+.admin-app .order-select {
   display: inline-flex;
   min-width: 44px;
   min-height: 44px;
@@ -338,6 +338,9 @@
   justify-content: center;
   cursor: pointer;
   gap: 0.6rem;
+  max-width: 100%;
+  margin: 0;
+  line-height: 1.4;
 }
 .orders-selection-toolbar {
   display: flex;
@@ -345,7 +348,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  padding: 0.75rem 1rem;
+  padding: 0.5rem 1rem;
   border-bottom: 1px solid var(--line);
 }
 .orders-selection-toolbar > span {
@@ -366,13 +369,15 @@
     margin: 0;
   }
 }
-.order-select input[type='checkbox'] {
-  width: 20px;
-  height: 20px;
-  min-height: 20px;
+.admin-app .order-select input[type='checkbox'] {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  min-height: 18px;
   margin: 0;
   padding: 0;
-  accent-color: var(--blue-700);
+  accent-color: var(--admin-accent);
 }
 .branded-document {
   --line: #dce2f1;
@@ -464,6 +469,12 @@
 .branded-document th:first-child {
   width: 60%;
 }
+.branded-document.document-priced th:first-child {
+  width: 46%;
+}
+.branded-document.document-priced th:nth-child(2) {
+  width: 10%;
+}
 .branded-document td,
 .branded-document th {
   overflow-wrap: anywhere;
@@ -518,6 +529,47 @@
   font-size: 0.8rem;
 }
 @media screen and (max-width: 600px) {
+  .branded-document .document-items,
+  .branded-document .document-items tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .branded-document .document-items thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .branded-document .document-items tr {
+    display: grid;
+    padding-block: 0.75rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .branded-document .document-items td {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    border: 0;
+    padding: 0.35rem 0;
+    width: auto;
+    min-width: 0;
+    font-size: 0.875rem;
+  }
+  .branded-document .document-items td:first-child {
+    display: block;
+    margin-bottom: 0.25rem;
+  }
+  .branded-document .document-items td[data-label] {
+    white-space: nowrap;
+  }
+  .branded-document .document-items td[data-label]::before {
+    content: attr(data-label);
+    white-space: normal;
+    color: var(--muted);
+    font-weight: 600;
+  }
   .document-details,
   .document-signatures {
     grid-template-columns: 1fr;

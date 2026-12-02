@@ -32,6 +32,24 @@ afterEach(() => {
 });
 
 describe('Admin experience', () => {
+  it('restores a valid login without asking for credentials again', async () => {
+    vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ role: 'owner' })));
+    render(<AdminLoginPage />);
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/admin/tableau-de-bord'));
+  });
+  it('enables login after a missing session and keeps remember-me opt-in', async () => {
+    vi.mocked(fetch).mockResolvedValue(new Response('{}', { status: 401 }));
+    render(<AdminLoginPage />);
+    await waitFor(() =>
+      expect(
+        screen.getByRole<HTMLButtonElement>('button', { name: /accéder au tableau de bord/i })
+          .disabled
+      ).toBe(false)
+    );
+    expect(
+      screen.getByRole<HTMLInputElement>('checkbox', { name: /Rester connecté/ }).checked
+    ).toBe(false);
+  });
   it('shows a failed order request without leaving an endless loading indicator', async () => {
     window.sessionStorage.setItem('electro-dougaz-admin-token', 'test-token');
     vi.mocked(fetch).mockImplementation(() =>
@@ -103,7 +121,8 @@ describe('Admin experience', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     const request = fetchMock.mock.calls[1]?.[1];
     expect(request?.method).toBe('POST');
-    expect(new Headers(request?.headers).get('Authorization')).toBe('Bearer test-token');
+    expect(new Headers(request?.headers).has('Authorization')).toBe(false);
+    expect(new Headers(request?.headers).get('X-Admin-Request')).toBe('1');
     if (typeof request?.body !== 'string') throw new Error('Expected a JSON request body');
     expect(JSON.parse(request.body)).toMatchObject({
       name: 'Téléphone Test',

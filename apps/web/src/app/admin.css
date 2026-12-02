@@ -1098,12 +1098,6 @@
 .admin-boxly-payload dt {
   font-weight: 700;
 }
-.admin-boxly-payload code {
-  display: block;
-  font-size: 0.75rem;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
 .admin-boxly-payload dd {
   margin: 0.5rem 0 0;
   overflow-wrap: anywhere;

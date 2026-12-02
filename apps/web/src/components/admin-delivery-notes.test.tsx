@@ -48,6 +48,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe('Delivery note safeguards', () => {
+  it('combines item prices, totals and delivery signatures without a stamp charge', () => {
+    render(<OrderDocument order={order} kind="combined" />);
+    expect(screen.getByText('Facture / Bon de livraison')).toBeTruthy();
+    expect(screen.getByText('Prix unitaire (DT)')).toBeTruthy();
+    expect(screen.getByText('Sous-total articles').parentElement?.textContent).toContain('100,000');
+    expect(screen.getByText('Total de la commande').parentElement?.textContent).toContain(
+      '108,000'
+    );
+    expect(screen.getByText('Remis par le livreur')).toBeTruthy();
+    expect(screen.getByText('Réceptionné par le client')).toBeTruthy();
+    expect(screen.queryByText(/timbre/i)).toBeNull();
+    expect(screen.getByText(/ne constitue pas une facture fiscale/)).toBeTruthy();
+  });
   it('waits for authenticated data and the logo before enabling printing', async () => {
     render(
       <AdminDeliveryNotes selected={['order']} from="" to="" status="" clearSelection={() => {}} />
@@ -63,7 +76,8 @@ describe('Delivery note safeguards', () => {
     fireEvent.load(screen.getByAltText('Electro Dougaz'));
     expect(print.disabled).toBe(false);
     const call = vi.mocked(fetch).mock.calls[0];
-    expect(new Headers(call?.[1]?.headers).get('Authorization')).toBe('Bearer test-token');
+    expect(new Headers(call?.[1]?.headers).get('X-Admin-Request')).toBe('1');
+    expect(new Headers(call?.[1]?.headers).has('Authorization')).toBe(false);
     expect(JSON.parse(call?.[1]?.body as string)).toEqual({ mode: 'selection', ids: ['order'] });
   });
   it('does not show an empty or failed batch as a printable document', async () => {

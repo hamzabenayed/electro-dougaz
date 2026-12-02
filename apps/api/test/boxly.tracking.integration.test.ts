@@ -327,6 +327,57 @@ describe.skipIf(!databaseUrl)('Boxly tracking PostgreSQL integration', () => {
     expect(report.orders.find((order) => order.id === id)?.paymentStatus).toBe('external');
   });
 
+  it.each(['carrier_status', 'tracking'])(
+    'blocks preparation after external cancellation recorded in %s without changing order, stock or money',
+    async (source) => {
+      const { id, reference } = await seed();
+      if (source === 'carrier_status') {
+        // The same path used by manual and automatic tracking records cancellation without
+        // treating it as a local cancellation request or restoring stock.
+        await worker().service.apply(id, {
+          reference,
+          statut: 'annule',
+          historique: [{ statut_apres: 'annule', created_at: '2026-04-12T10:00:00Z' }]
+        });
+      } else {
+        await pool.query('UPDATE boxly_shipments SET tracking=$2 WHERE order_id=$1', [
+          id,
+          JSON.stringify({ reference, statut: 'annule', historique: [] })
+        ]);
+      }
+      // Guard is not contingent on a configured/enabled carrier service.
+      const orders = new OrdersService(db, {} as SettingsService);
+      await expect(orders.updateStatus(id, 'preparing', actor)).rejects.toThrow(
+        'Colis annulé chez Boxly'
+      );
+      expect(
+        (await pool.query<{ status: string }>('SELECT status FROM orders WHERE id=$1', [id]))
+          .rows[0]?.status
+      ).toBe('confirmed');
+      expect(
+        (
+          await pool.query<{ cancellation_state: string | null }>(
+            'SELECT cancellation_state FROM boxly_shipments WHERE order_id=$1',
+            [id]
+          )
+        ).rows[0]?.cancellation_state
+      ).toBeNull();
+      for (const table of ['stock_movements', 'order_payment_events', 'order_status_history'])
+        expect((await pool.query(`SELECT * FROM ${table} WHERE order_id=$1`, [id])).rowCount).toBe(
+          0
+        );
+      // A non-cancelled parcel is still eligible for shop preparation.
+      await pool.query(
+        "UPDATE boxly_shipments SET carrier_status='en_attente',tracking=NULL WHERE order_id=$1",
+        [id]
+      );
+      await expect(orders.updateStatus(id, 'preparing', actor)).resolves.toMatchObject({
+        status: 'preparing'
+      });
+      await pool.query("UPDATE orders SET status='cancelled' WHERE id=$1", [id]);
+    }
+  );
+
   it('keeps admin attribution private when exposing customer tracking', async () => {
     const { id } = await seed();
     await pool.query(

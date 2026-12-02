@@ -13,7 +13,7 @@ export function OrderDocument({
   onLogoReady
 }: {
   order: ApiOrder;
-  kind?: 'summary' | 'delivery';
+  kind?: 'summary' | 'delivery' | 'combined';
   collected?: number;
   refunded?: number;
   onLogoReady?: () => void;
@@ -23,7 +23,9 @@ export function OrderDocument({
     order.paymentMethod === 'cash_on_delivery' &&
     !['cancelled', 'returned', 'payment_failed'].includes(order.status);
   return (
-    <article className="print-document branded-document">
+    <article
+      className={`print-document branded-document${kind !== 'delivery' ? ' document-priced' : ''}`}
+    >
       <header className="document-heading">
         <div className="document-brand">
           <Image
@@ -41,7 +43,11 @@ export function OrderDocument({
         </div>
         <div>
           <p className="document-kicker">
-            {kind === 'delivery' ? 'Bon de livraison' : 'Récapitulatif de commande'}
+            {kind === 'combined'
+              ? 'Facture / Bon de livraison'
+              : kind === 'delivery'
+                ? 'Bon de livraison'
+                : 'Récapitulatif de commande'}
           </p>
           <strong>{order.reference}</strong>
           <p>
@@ -72,14 +78,18 @@ export function OrderDocument({
               : 'Paiement par carte'}
           </p>
           <p>{order.items?.reduce((total, item) => total + item.quantity, 0) ?? 0} article(s)</p>
+          {order.boxly?.shipment?.reference && (
+            <p>Référence Boxly : {order.boxly.shipment.reference}</p>
+          )}
         </section>
       </div>
-      <table>
+      <table className="document-items">
         <thead>
           <tr>
             <th>Article / référence</th>
             <th>Qté</th>
-            {kind === 'summary' && <th>Total (DT)</th>}
+            {kind !== 'delivery' && <th>Prix unitaire (DT)</th>}
+            {kind !== 'delivery' && <th>Total (DT)</th>}
           </tr>
         </thead>
         <tbody>
@@ -89,13 +99,22 @@ export function OrderDocument({
                 <strong>{item.productName}</strong>
                 {item.sku && <small>{item.sku}</small>}
               </td>
-              <td>{item.quantity}</td>
-              {kind === 'summary' && <td>{formatMillimes(item.lineTotalMillimes)}</td>}
+              <td data-label="Quantité">{item.quantity}</td>
+              {kind !== 'delivery' && (
+                <td data-label="Prix unitaire (DT)">{formatMillimes(item.unitPriceMillimes)}</td>
+              )}
+              {kind !== 'delivery' && (
+                <td data-label="Total (DT)">{formatMillimes(item.lineTotalMillimes)}</td>
+              )}
             </tr>
           ))}
         </tbody>
       </table>
       <dl className="document-totals">
+        <div>
+          <dt>Sous-total articles</dt>
+          <dd>{formatMillimes(order.subtotalMillimes)} DT</dd>
+        </div>
         <div>
           <dt>Frais de livraison</dt>
           <dd>{formatMillimes(order.deliveryMillimes)} DT</dd>
@@ -135,7 +154,7 @@ export function OrderDocument({
           </div>
         )}
       </dl>
-      {kind === 'delivery' && (
+      {kind !== 'summary' && (
         <div className="document-signatures">
           <section>
             <strong>Remis par le livreur</strong>

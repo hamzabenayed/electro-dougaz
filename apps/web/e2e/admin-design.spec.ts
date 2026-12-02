@@ -50,9 +50,13 @@ async function mockApi(page: Page) {
   await page.addInitScript(() =>
     sessionStorage.setItem('electro-dougaz-admin-token', 'design-test-session')
   );
-  await page.route('**/api/v1/**', async (route) => {
+  await page.route(/\/api\/(?:v1\/|admin\/)/, async (route) => {
     const url = new URL(route.request().url());
-    const endpoint = url.pathname.replace('/api/v1', '');
+    const endpoint = url.pathname.replace(/^\/api(?:\/v1)?/, '');
+    if (endpoint === '/admin/auth/me' && new URL(page.url()).pathname === '/admin/connexion') {
+      await route.fulfill({ status: 401, json: { message: 'Session absente' } });
+      return;
+    }
     if (
       endpoint.endsWith('/payments') ||
       endpoint.endsWith('/accessories') ||
@@ -145,7 +149,7 @@ test('order actions remain visually distinct and failure stops loading', async (
   await expect(confirm).toBeVisible();
   const background = (element: Element) => getComputedStyle(element).backgroundColor;
   expect(await confirm.evaluate(background)).not.toBe(await cancel.evaluate(background));
-  await page.route('**/api/v1/admin/orders/design-order', (route) =>
+  await page.route('**/api/admin/orders/design-order', (route) =>
     route.fulfill({ status: 404, json: { message: 'Commande introuvable' } })
   );
   await page.reload();

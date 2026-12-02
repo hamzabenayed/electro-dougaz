@@ -27,8 +27,8 @@ async function mockApi(page: Page) {
   await page.addInitScript(() =>
     sessionStorage.setItem('electro-dougaz-admin-token', 'photo-test')
   );
-  await page.route('**/api/v1/**', async (route) => {
-    const endpoint = new URL(route.request().url()).pathname.replace('/api/v1', '');
+  await page.route(/\/api\/(?:v1\/|admin\/)/, async (route) => {
+    const endpoint = new URL(route.request().url()).pathname.replace(/^\/api(?:\/v1)?/, '');
     if (endpoint.includes('/media/')) {
       await route.fulfill({
         body: photo,
@@ -63,7 +63,7 @@ for (const width of [320, 768, 1440]) {
       await page.goto('/');
       const cardPhoto = page.locator('.catalog-card-visual img').first();
       await cardPhoto.scrollIntoViewIfNeeded();
-      await expect(cardPhoto).toHaveAttribute('src', /\/api\/v1\/media\/image-one$/);
+      await expect(cardPhoto).toHaveAttribute('src', /\/api\/v1\/media\/image-one(?:\?|$)/);
       await expect
         .poll(() =>
           cardPhoto.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)
@@ -77,7 +77,7 @@ for (const width of [320, 768, 1440]) {
         )
         .toBe(true);
       await page.getByRole('button', { name: 'Photo 2', exact: true }).click();
-      await expect(gallery).toHaveAttribute('src', /\/media\/image-two$/);
+      await expect(gallery).toHaveAttribute('src', /\/media\/image-two(?:\?|$)/);
 
       await page.goto('/admin/produits');
       const image = page.locator('.admin-product-thumb img');
@@ -146,7 +146,7 @@ for (const scenario of ['remove', 'replace', 'retry replacement'] as const) {
     let deleteAttempts = 0;
     let uploads = 0;
     const writes: string[] = [];
-    await page.route('**/api/v1/admin/products/**', async (route) => {
+    await page.route('**/api/admin/products/**', async (route) => {
       const request = route.request();
       const path = new URL(request.url()).pathname;
       const method = request.method();
@@ -168,7 +168,8 @@ for (const scenario of ['remove', 'replace', 'retry replacement'] as const) {
             json: { message: 'Body cannot be empty when content-type is application/json' }
           });
         }
-        expect(request.headers().authorization).toBe('Bearer photo-test');
+        expect(request.headers().authorization).toBeUndefined();
+        expect(request.headers()['x-admin-request']).toBe('1');
         expect(request.postData()).toBeNull();
         if (scenario === 'retry replacement' && deleteAttempts === 1) {
           return route.fulfill({ status: 503, json: { message: 'Temporary photo failure' } });

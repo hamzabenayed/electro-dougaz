@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import logo from '../../../../public/logo/logo-enhanced.png';
 import { AdminIcon, type AdminIconName } from './admin-icon';
 import { adminRequest } from '../lib/admin-api';
-import { clearAdminToken, getAdminToken } from '../lib/admin-session';
+import { ApiError } from '../lib/api';
 
 const navigation: Array<{ href: string; label: string; icon: AdminIconName }> = [
   { href: '/admin/tableau-de-bord', label: 'Tableau de bord', icon: 'dashboard' },
@@ -26,6 +26,7 @@ export function AdminShell({ children }: Readonly<{ children: ReactNode }>) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mobile, setMobile] = useState(false);
+  const [sessionError, setSessionError] = useState('');
   const sidebar = useRef<HTMLElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -74,19 +75,27 @@ export function AdminShell({ children }: Readonly<{ children: ReactNode }>) {
   }, [open, mobile]);
   const current = navigation.find((item) => pathname.startsWith(item.href));
   useEffect(() => {
-    if (!getAdminToken()) router.replace('/admin/connexion');
+    const expired = () => router.replace('/admin/connexion');
+    window.addEventListener('admin-session-expired', expired);
+    window.sessionStorage.removeItem('electro-dougaz-admin-token');
+    void adminRequest('/admin/auth/me').catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 401) expired();
+      else setSessionError('Impossible de vérifier la session. Rechargez la page.');
+    });
+    return () => window.removeEventListener('admin-session-expired', expired);
   }, [router]);
 
   async function logout() {
     try {
       await adminRequest('/admin/auth/logout', { method: 'POST' });
-    } finally {
-      clearAdminToken();
       router.replace('/admin/connexion');
+    } catch {
+      setSessionError('Déconnexion non confirmée. Veuillez réessayer.');
     }
   }
   return (
     <div className="admin-app">
+      {sessionError && <p role="alert">{sessionError}</p>}
       <a className="admin-skip-link" href="#admin-main">
         Aller au contenu
       </a>

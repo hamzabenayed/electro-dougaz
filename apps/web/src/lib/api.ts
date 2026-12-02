@@ -46,6 +46,11 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   const base =
     typeof window === 'undefined' ? (process.env.API_INTERNAL_BASE_URL ?? apiBaseUrl) : apiBaseUrl;
   const headers = new Headers(init.headers);
+  const admin = typeof window !== 'undefined' && path.startsWith('/admin/');
+  if (admin) {
+    headers.delete('Authorization');
+    headers.set('X-Admin-Request', '1');
+  }
   // Callers serialize JSON themselves. Empty requests must not advertise a JSON body;
   // FormData/Blob bodies must retain their native content type (and multipart boundary).
   if (typeof init.body === 'string' && init.body.length > 0 && !headers.has('Content-Type')) {
@@ -65,7 +70,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     !headers.has('Authorization') &&
     /^\/(categories|products)(?:\/[^?]*)?(?:\?|$)/.test(path);
   try {
-    const response = await fetch(`${base}${path}`, {
+    const response = await fetch(admin ? `/api${path}` : `${base}${path}`, {
       cache: typeof window !== 'undefined' && publicRead ? 'no-cache' : 'no-store',
       ...init,
       signal: controller.signal,

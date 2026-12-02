@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 const pixel = readFileSync('../../public/logo/logo-enhanced.png');
 async function mockBrowser(page: Page) {
-  await page.route('**/api/v1/**', async (route) => {
+  await page.route(/\/api\/(?:v1\/|admin\/)/, async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path.includes('/media/')) {
       await route.fulfill({ body: pixel, contentType: 'image/png' });

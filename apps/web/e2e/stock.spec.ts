@@ -6,8 +6,9 @@ test('stock shortcut, removal preview and recorded reason work on a phone', asyn
     sessionStorage.setItem('electro-dougaz-admin-token', 'test-session')
   );
   let stock = 4;
+  await page.route('**/api/admin/auth/me', (route) => route.fulfill({ json: { role: 'owner' } }));
   const adjustments: Array<{ quantity: number; note: string }> = [];
-  await page.route('**/api/v1/admin/inventory**', async (route) => {
+  await page.route('**/api/admin/inventory**', async (route) => {
     if (route.request().method() === 'PATCH') {
       const body = route.request().postDataJSON() as { quantity: number; note: string };
       adjustments.push(body);

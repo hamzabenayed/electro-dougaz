@@ -15,6 +15,43 @@ function failure(value: unknown) {
 }
 
 describe('privacy-safe bordereau diagnostics', () => {
+  it.each(['1.2', '1.200', '1', '0.001', '12.500'])(
+    'normalizes positive decimal weight %s without modifying the carrier payload',
+    (poids) => {
+      const payload = { ...valid, poids };
+      expect(bordereauResponse(payload, valid.reference, 'pdf')).toEqual({
+        ...valid,
+        poids: Number(poids)
+      });
+      expect(payload.poids).toBe(poids);
+    }
+  );
+  it.each([
+    '',
+    ' ',
+    '0',
+    '0.000',
+    '-1',
+    'NaN',
+    'Infinity',
+    '1kg',
+    '1,2',
+    '1e3',
+    '0x10',
+    ' 1.2 ',
+    '9'.repeat(65),
+    true,
+    {},
+    [],
+    -1,
+    Infinity,
+    NaN
+  ])('rejects unsafe weight %#', (poids) => {
+    expect(failure({ ...valid, poids })).toMatchObject({
+      code: 'BOXLY_BORDEREAU_INVALID',
+      diagnostic: { field: 'poids', expected: 'positive_number' }
+    });
+  });
   it.each([
     { value: null, field: 'response', expected: 'object', received: 'null' },
     { value: [], field: 'response', expected: 'object', received: 'array' },
@@ -57,7 +94,7 @@ describe('privacy-safe bordereau diagnostics', () => {
       received: 'string'
     },
     {
-      value: { ...valid, poids: '1.2' },
+      value: { ...valid, poids: 'invalid-weight' },
       field: 'poids',
       expected: 'positive_number',
       received: 'string'

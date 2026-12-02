@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { apiRequest, ApiError } from './api';
+import { apiRequest } from './api';
 import { adminRequest } from './admin-api';
 
 const request = vi.fn<typeof fetch>();
@@ -109,25 +109,29 @@ describe('Request body and headers', () => {
 });
 
 describe('Admin request headers', () => {
-  it('preserves caller headers and sends the current token without an empty JSON body', async () => {
+  it('uses the same-origin cookie proxy without exposing bearer tokens', async () => {
     sessionStorage.setItem('electro-dougaz-admin-token', 'current-token');
     const headers = new Headers({ 'Idempotency-Key': 'retry-key', Authorization: 'Bearer old' });
     await adminRequest('/admin/test', { method: 'DELETE', headers });
-    expect(sentHeaders().get('Authorization')).toBe('Bearer current-token');
+    expect(request.mock.calls[0]?.[0]).toBe('/api/admin/test');
+    expect(sentHeaders().has('Authorization')).toBe(false);
+    expect(sentHeaders().get('X-Admin-Request')).toBe('1');
     expect(sentHeaders().get('Idempotency-Key')).toBe('retry-key');
     expect(sentHeaders().has('Content-Type')).toBe(false);
     expect(headers.get('Authorization')).toBe('Bearer old');
   });
-  it('does not send a request without an admin session', async () => {
-    await expect(adminRequest('/admin/test')).rejects.toBeInstanceOf(ApiError);
-    expect(request).not.toHaveBeenCalled();
+  it('lets the server validate the HttpOnly cookie without browser storage', async () => {
+    await adminRequest('/admin/test');
+    expect(request).toHaveBeenCalledOnce();
   });
-  it('still clears expired sessions on a 401 response', async () => {
-    sessionStorage.setItem('electro-dougaz-admin-token', 'expired');
+  it('notifies the shell when a session expires', async () => {
+    const expired = vi.fn();
+    window.addEventListener('admin-session-expired', expired);
     request.mockResolvedValue(
       new Response(JSON.stringify({ message: 'Expired' }), { status: 401 })
     );
     await expect(adminRequest('/admin/test')).rejects.toMatchObject({ status: 401 });
-    expect(sessionStorage.getItem('electro-dougaz-admin-token')).toBeNull();
+    expect(expired).toHaveBeenCalledOnce();
+    window.removeEventListener('admin-session-expired', expired);
   });
 });

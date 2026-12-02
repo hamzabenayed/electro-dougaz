@@ -18,8 +18,8 @@ for (const width of [360, 1440])
         tentatives_livraison: 0,
         historique: [{ statut_apres: 'en_attente', created_at: '2026-12-01T10:00:00Z' }]
       };
-      await page.route('**/api/v1/**', async (route) => {
-        const path = new URL(route.request().url()).pathname.replace('/api/v1', '');
+      await page.route(/\/api\/(?:v1\/|admin\/)/, async (route) => {
+        const path = new URL(route.request().url()).pathname.replace(/^\/api(?:\/v1)?/, '');
         let data: unknown = [];
         if (path.includes('/boxly/'))
           carrierRequests.push({ path, body: route.request().postDataJSON() });
@@ -139,6 +139,22 @@ for (const width of [360, 1440])
       await expect(page.getByRole('heading', { name: 'Finances gérées dans Boxly' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Enregistrer le mouvement' })).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Livrée', exact: true })).toHaveCount(0);
+      const preparation = page.getByRole('button', { name: 'En préparation', exact: true });
+      await expect(preparation).toBeEnabled();
+      const activeShipment = shipment;
+      shipment = {
+        ...shipment,
+        carrierStatus: 'annule',
+        tracking: { ...tracking, statut: 'annule' }
+      };
+      await page.getByRole('button', { name: 'Actualiser l’envoi' }).click();
+      await expect(preparation).toBeDisabled();
+      await expect(page.getByText(/La mise en préparation est bloquée/)).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Annulée', exact: true })).toBeDisabled();
+      expect(requests).toHaveLength(1);
+      shipment = activeShipment;
+      await page.getByRole('button', { name: 'Actualiser l’envoi' }).click();
+      await expect(preparation).toBeEnabled();
       await page.getByRole('button', { name: 'Consulter les données du bordereau' }).click();
       await expect(page.getByText('Test Store (CLT-TEST)')).toBeVisible();
       await page.getByText('Rechercher dans le compte Boxly', { exact: true }).click();

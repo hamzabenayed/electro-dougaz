@@ -145,10 +145,32 @@ describe('Boxly operations and response boundaries', () => {
   });
   it('returns safe bordereau diagnostics without retrying or changing a shipment', async () => {
     const { service, post, query, txQuery, apply } = setup();
-    post.mockResolvedValue({ reference: shipment.reference, format: 'pdf', poids: '1.2' });
+    post.mockResolvedValue({
+      reference: shipment.reference,
+      format: 'pdf',
+      poids: 'invalid-weight'
+    });
     await expect(service.label('order-id')).rejects.toThrow(
       /poids; attendu : positive_number; reçu : string/
     );
+    expect(post).toHaveBeenCalledOnce();
+    expect(post).toHaveBeenCalledWith('bordereau', {
+      reference: shipment.reference,
+      format: 'pdf'
+    });
+    expect(query).toHaveBeenCalledOnce();
+    expect(query.mock.calls[0]?.[0]).toMatch(/^SELECT /);
+    expect(txQuery).not.toHaveBeenCalled();
+    expect(apply).not.toHaveBeenCalled();
+  });
+  it('reads a bordereau with a decimal-string weight without writing or recreating a parcel', async () => {
+    const { service, post, query, txQuery, apply } = setup();
+    post.mockResolvedValue({ reference: shipment.reference, format: 'pdf', poids: '1.200' });
+    await expect(service.label('order-id')).resolves.toEqual({
+      reference: shipment.reference,
+      format: 'pdf',
+      poids: 1.2
+    });
     expect(post).toHaveBeenCalledOnce();
     expect(post).toHaveBeenCalledWith('bordereau', {
       reference: shipment.reference,

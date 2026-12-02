@@ -7,7 +7,7 @@ import { AuthService } from './auth.service.js';
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
   @Post('login') @HttpCode(200) login(@Body() body: LoginDto) {
-    return this.auth.login(body.email, body.password);
+    return this.auth.login(body.email, body.password, body.rememberMe);
   }
   @Get('me') @UseGuards(AuthGuard) me(@Req() request: AuthenticatedRequest) {
     return request.admin;

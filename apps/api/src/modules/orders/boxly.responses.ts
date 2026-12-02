@@ -86,7 +86,7 @@ export function bordereauResponse(
   reference: string,
   format: 'pdf' | 'image'
 ): BoxlyParcelRecord {
-  const data = parseParcel(value, invalidBordereau);
+  const data = parseParcel(value, invalidBordereau, { decimalWeightStrings: true });
   if (data.reference !== reference)
     return invalidBordereau('reference', 'matching_order_reference', data.reference);
   if (data.format !== format)
@@ -98,7 +98,11 @@ export function parcelResponse(value: unknown): BoxlyParcelRecord {
   return parseParcel(value, () => invalidBoxly());
 }
 
-function parseParcel(value: unknown, invalid: InvalidParcel): BoxlyParcelRecord {
+function parseParcel(
+  value: unknown,
+  invalid: InvalidParcel,
+  options: { decimalWeightStrings?: boolean } = {}
+): BoxlyParcelRecord {
   if (!isRecord(value)) return invalid('response', 'object', value);
   if (!isReference(value.reference)) return invalid('reference', 'BX_reference', value.reference);
   const result: BoxlyParcelRecord = { reference: value.reference };
@@ -135,18 +139,29 @@ function parseParcel(value: unknown, invalid: InvalidParcel): BoxlyParcelRecord 
   }
   for (const key of ['poids', 'nb_pieces'] as const) {
     if (value[key] === undefined || value[key] === null) continue;
+    const raw = value[key];
+    // Normalize only Boxly's decimal-string bordereau weight after checking full syntax.
+    // Broad Number()/parseFloat() coercion would also accept unsafe or malformed inputs.
+    const numeric =
+      key === 'poids' &&
+      options.decimalWeightStrings &&
+      typeof raw === 'string' &&
+      raw.length <= 64 &&
+      /^\d+(?:\.\d+)?$/.test(raw)
+        ? Number(raw)
+        : raw;
     if (
-      typeof value[key] !== 'number' ||
-      !Number.isFinite(value[key]) ||
-      value[key] <= 0 ||
-      (key === 'nb_pieces' && !Number.isSafeInteger(value[key]))
+      typeof numeric !== 'number' ||
+      !Number.isFinite(numeric) ||
+      numeric <= 0 ||
+      (key === 'nb_pieces' && !Number.isSafeInteger(numeric))
     )
       return invalid(
         key,
         key === 'nb_pieces' ? 'positive_safe_integer' : 'positive_number',
         value[key]
       );
-    result[key] = value[key];
+    result[key] = numeric;
   }
   for (const key of ['fragile', 'ouvrable'] as const) {
     if (value[key] === undefined || value[key] === null) continue;

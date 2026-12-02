@@ -3,17 +3,30 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import logo from '../../../../../../public/logo/logo-enhanced.png';
 import { apiRequest } from '../../../lib/api';
 import { AdminIcon } from '../../../components/admin-icon';
-import { setAdminToken } from '../../../lib/admin-session';
 
 export default function AdminLoginPage() {
   const router = useRouter();
   const [error, setError] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void apiRequest('/admin/auth/me', { signal: controller.signal })
+      .then(() => {
+        if (!controller.signal.aborted) router.replace('/admin/tableau-de-bord');
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!controller.signal.aborted) setCheckingSession(false);
+      });
+    return () => controller.abort();
+  }, [router]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -21,11 +34,15 @@ export default function AdminLoginPage() {
     setLoading(true);
     const data = new FormData(event.currentTarget);
     try {
-      const result = await apiRequest<{ token: string }>('/admin/auth/login', {
+      await apiRequest('/admin/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ email: data.get('email'), password: data.get('password') })
+        body: JSON.stringify({
+          email: data.get('email'),
+          password: data.get('password'),
+          rememberMe: data.get('rememberMe') === 'on'
+        })
       });
-      setAdminToken(result.token);
+      window.sessionStorage.removeItem('electro-dougaz-admin-token');
       router.replace('/admin/tableau-de-bord');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Connexion impossible.');
@@ -107,12 +124,24 @@ export default function AdminLoginPage() {
               <AdminIcon name={showPassword ? 'eye-off' : 'eye'} />
             </button>
           </div>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minHeight: 44 }}>
+            <input
+              type="checkbox"
+              name="rememberMe"
+              style={{ width: 18, height: 18, minHeight: 18, flexShrink: 0 }}
+            />
+            Rester connecté pendant 30 jours (appareil personnel)
+          </label>
           {error ? (
             <p className="admin-image-error" role="alert">
               {error}
             </p>
           ) : null}
-          <button className="admin-primary-button" type="submit" disabled={loading}>
+          <button
+            className="admin-primary-button"
+            type="submit"
+            disabled={loading || checkingSession}
+          >
             {loading ? 'Connexion…' : 'Accéder au tableau de bord'} <AdminIcon name="arrow" />
           </button>
           <p className="admin-demo-note">

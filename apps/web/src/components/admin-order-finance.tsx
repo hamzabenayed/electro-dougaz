@@ -28,7 +28,7 @@ export function AdminOrderFinance({ order }: { order: ApiOrder }) {
     [revision, setRevision] = useState(0);
   const attempt = useRef<{ fingerprint: string; key: string } | undefined>(undefined);
   const pending = useRef(false);
-  const [document, setDocument] = useState('summary');
+  const [document, setDocument] = useState('combined');
   const [logoReady, setLogoReady] = useState(false);
   useEffect(() => {
     let active = true;
@@ -181,6 +181,7 @@ export function AdminOrderFinance({ order }: { order: ApiOrder }) {
           <label>
             Document
             <select value={document} onChange={(e) => setDocument(e.target.value)}>
+              <option value="combined">Facture / Bon de livraison</option>
               <option value="summary">Récapitulatif de commande</option>
               <option value="delivery">Bon de livraison</option>
             </select>
@@ -200,7 +201,13 @@ export function AdminOrderFinance({ order }: { order: ApiOrder }) {
         {loaded ? (
           <OrderDocument
             order={order}
-            kind={document === 'delivery' ? 'delivery' : 'summary'}
+            kind={
+              document === 'combined'
+                ? 'combined'
+                : document === 'delivery'
+                  ? 'delivery'
+                  : 'summary'
+            }
             collected={sum('collected')}
             refunded={sum('refunded')}
             onLogoReady={() => setLogoReady(true)}

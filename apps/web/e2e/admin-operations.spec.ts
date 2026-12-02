@@ -54,7 +54,7 @@ const orders = [1, 2].map((index) => ({
   refundedMillimes: 0
 }));
 
-for (const width of [360, 768, 1440])
+for (const width of [320, 390, 768, 1440])
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`admin operations ${width} ${colorScheme}`, async ({ page }, info) => {
       await page.setViewportSize({ width, height: 900 });
@@ -74,9 +74,9 @@ for (const width of [360, 768, 1440])
         emptyDeleted = false,
         quantity = 0;
       let history: Array<Record<string, unknown>> = [];
-      await page.route('**/api/v1/**', async (route) => {
+      await page.route(/\/api\/(?:v1\/|admin\/)/, async (route) => {
         const url = new URL(route.request().url()),
-          path = url.pathname.replace('/api/v1', ''),
+          path = url.pathname.replace(/^\/api(?:\/v1)?/, ''),
           method = route.request().method();
         const body = route.request().postDataJSON() as Record<string, unknown> | null;
         requests.push({ path, method, body, search: url.search });
@@ -200,9 +200,58 @@ for (const width of [360, 768, 1440])
       );
 
       await page.goto('/admin/commandes');
-      await page.getByLabel('Sélectionner cette page', { exact: true }).check();
+      const selectPage = page.getByLabel('Sélectionner cette page', { exact: true });
+      await expect(selectPage).toBeVisible();
+      await expect(page.locator('.orders-table img')).toHaveCount(0);
+      for (const input of await page.locator('.order-select input').all()) {
+        await expect(input).toHaveCSS('width', '18px');
+        await expect(input).toHaveCSS('height', '18px');
+        const target = await input.locator('..').boundingBox();
+        expect(target!.width).toBeGreaterThanOrEqual(44);
+        expect(target!.height).toBeGreaterThanOrEqual(44);
+      }
+      const label = page.locator('.orders-selection-toolbar .order-select');
+      // Flex items are blockified: computed display can be flex even for inline-flex CSS.
+      await expect(label).toHaveCSS('display', /^(inline-)?flex$/);
+      const box = (await selectPage.boundingBox())!;
+      const text = (await label.locator('span').boundingBox())!;
+      expect(text.x).toBeGreaterThan(box.x + box.width);
+      expect(Math.abs(text.y + text.height / 2 - box.y - box.height / 2)).toBeLessThan(2);
+      await page.getByLabel(`Sélectionner ${orders[0]!.reference}`, { exact: true }).check();
+      await expect(selectPage).toHaveJSProperty('indeterminate', true);
+      await expect(page.locator('.orders-selection-toolbar [role="status"]')).toHaveText(
+        '1/50 commande(s) sélectionnée(s)'
+      );
+      await selectPage.focus();
+      await page.keyboard.press('Space');
+      await expect(selectPage).toBeChecked();
+      await expect(selectPage).toHaveJSProperty('indeterminate', false);
+      await page.screenshot({ path: info.outputPath('order-selection.png'), fullPage: true });
+      await label.click();
+      await expect(selectPage).not.toBeChecked();
+      await expect(page.locator('.orders-table input:checked')).toHaveCount(0);
+      await selectPage.check();
       await page.getByRole('button', { name: 'Préparer la sélection (2/50)', exact: true }).click();
       await expect(page.locator('.print-document')).toHaveCount(2);
+      await expect(page.locator('.document-kicker').first()).toHaveText(
+        'Facture / Bon de livraison'
+      );
+      await expect(
+        page.locator('.print-document').first().locator('td[data-label="Prix unitaire (DT)"]')
+      ).toBeVisible();
+      if (width <= 600) {
+        await expect(page.locator('.document-items tbody tr').first()).toHaveCSS('display', 'grid');
+        await expect(page.locator('.document-items td[data-label="Total (DT)"]').first()).toHaveCSS(
+          'white-space',
+          'nowrap'
+        );
+      }
+      await expect(
+        page
+          .locator('.print-document')
+          .first()
+          .getByText(/timbre/i)
+      ).toHaveCount(0);
       const printButton = page.getByRole('button', {
         name: 'Imprimer / Enregistrer les bons en PDF',
         exact: true

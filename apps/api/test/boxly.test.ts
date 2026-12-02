@@ -362,7 +362,7 @@ describe('order confirmation coupling', () => {
     const { service, query } = setup({ ...order, status: 'confirmed' });
     query.mockResolvedValueOnce({ rows: [{ order_id: order.id }] });
     await expect(service.updateStatus(order.id, 'preparing', 'actor')).rejects.toThrow(
-      'Annulation Boxly'
+      'annulation engagée'
     );
     expect(query).toHaveBeenCalledTimes(2);
   });
