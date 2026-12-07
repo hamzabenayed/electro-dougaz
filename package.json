@@ -11,6 +11,8 @@
     "dev": "turbo run dev --parallel",
     "lint": "turbo run lint",
     "test": "turbo run test",
+    "test:deployment": "node --test infrastructure/production/deployment.test.mjs",
+    "test:deployment:smoke": "node infrastructure/production/smoke.mjs",
     "typecheck": "turbo run typecheck",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

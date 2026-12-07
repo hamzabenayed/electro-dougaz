@@ -1,0 +1,183 @@
+name: electro-dougaz
+
+x-logging: &logging
+  driver: local
+  options:
+    max-size: '10m'
+    max-file: '3'
+
+x-api: &api
+  image: electro-dougaz-api:${IMAGE_TAG:-local}
+  build:
+    context: .
+    target: api
+  init: true
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  logging: *logging
+
+x-database-client: &database-client
+  PGHOST: postgres
+  PGPORT: '5432'
+  PGDATABASE: electro_dougaz
+  PGUSER: electro
+  POSTGRES_PASSWORD: ${POSTGRES_APP_PASSWORD:?Generate .env.production first}
+
+services:
+  postgres:
+    image: postgres:18-bookworm
+    environment:
+      POSTGRES_DB: electro_dougaz
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate .env.production first}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Generate .env.production first}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./infrastructure/production/init-app-role.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
+    networks: [database]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U postgres -d electro_dougaz']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 768m
+    shm_size: 128m
+    restart: unless-stopped
+    logging: *logging
+
+  migrate:
+    <<: *api
+    profiles: [tools]
+    environment:
+      <<: *database-client
+      PGUSER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate .env.production first}
+      MIGRATIONS_DIR: /app/migrations
+    command: [node, /app/runtime.mjs, migrate]
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [database]
+    restart: 'no'
+
+  admin:
+    <<: *api
+    profiles: [tools]
+    environment: *database-client
+    command: [node, /app/runtime.mjs, admin]
+    stdin_open: true
+    tty: true
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [database]
+    restart: 'no'
+
+  api:
+    <<: *api
+    environment:
+      <<: *database-client
+      API_PORT: '4000'
+      DATABASE_POOL_MAX: '10'
+      DATABASE_SSL: 'false'
+      CORS_ORIGINS: https://${DOMAIN:-electro-dougaz.tn},https://www.${DOMAIN:-electro-dougaz.tn}
+      MEDIA_DRIVER: local
+      MEDIA_ROOT: /app/media
+      DELIVERY_FEE_MILLIMES: ${DELIVERY_FEE_MILLIMES:-8000}
+      BOXLY_ENABLED: ${BOXLY_ENABLED:-false}
+      BOXLY_API_KEY: ${BOXLY_API_KEY:-}
+      BOXLY_COD_MODE: ${BOXLY_COD_MODE:-order_total}
+      BOXLY_TRACKING_ENABLED: ${BOXLY_TRACKING_ENABLED:-true}
+      BOXLY_TRACKING_INTERVAL_SECONDS: ${BOXLY_TRACKING_INTERVAL_SECONDS:-300}
+      PERFORMANCE_METRICS_ENABLED: 'false'
+    volumes: [media-data:/app/media]
+    networks: [application, database]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          CMD,
+          node,
+          -e,
+          "fetch('http://127.0.0.1:4000/api/v1/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    mem_limit: 768m
+    restart: unless-stopped
+
+  web:
+    image: electro-dougaz-web:${IMAGE_TAG:-local}
+    build:
+      context: .
+      target: web
+    init: true
+    environment:
+      API_INTERNAL_BASE_URL: http://api:4000/api/v1
+    networks: [application]
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          CMD,
+          node,
+          -e,
+          "fetch('http://127.0.0.1:3000/admin/connexion').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    mem_limit: 768m
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    restart: unless-stopped
+    logging: *logging
+
+  nginx:
+    image: nginx:stable-alpine
+    volumes:
+      - ./infrastructure/nginx/production.conf:/etc/nginx/nginx.conf:ro
+    networks: [edge, application]
+    depends_on:
+      api: { condition: service_healthy }
+      web: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1/healthz]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    mem_limit: 64m
+    restart: unless-stopped
+    logging: *logging
+
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      DOMAIN: ${DOMAIN:-electro-dougaz.tn}
+      ACME_EMAIL: ${ACME_EMAIL:?Generate .env.production first}
+    ports: ['80:80', '443:443']
+    volumes:
+      - ./infrastructure/production/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [edge]
+    depends_on:
+      nginx: { condition: service_healthy }
+    mem_limit: 128m
+    restart: unless-stopped
+    logging: *logging
+
+networks:
+  edge:
+  application:
+  database:
+    internal: true
+
+volumes:
+  postgres-data:
+  media-data:
+  caddy-data:
+  caddy-config:

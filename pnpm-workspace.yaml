@@ -2,6 +2,9 @@ packages:
   - apps/*
   - packages/*
 
+# Portable deployments use the frozen shared lockfile, including workspace packages.
+injectWorkspacePackages: true
+
 onlyBuiltDependencies:
   - sharp
 

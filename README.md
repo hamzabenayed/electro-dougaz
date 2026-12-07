@@ -1,5 +1,171 @@
 # Electro Dougaz
 
+## Fresh OVH VPS deployment (2026-12-07)
+
+The production deployment is **separate** from the local database-only
+`docker-compose.yml`: always use `docker-compose.production.yml` and explicitly
+pass `--env-file .env.production`. This setup starts a **new** shop; it does not
+copy or delete data from Render, Netlify, or any other service. Existing database
+migrations seed the standard categories/settings, not demo orders or products.
+
+### What runs on the VPS
+
+- Caddy is the only public entry point (TCP 80/443). It obtains/renews HTTPS
+  certificates and redirects HTTP and `www` to the apex domain. Nginx stays behind
+  it for application routing, request-size limits and per-client rate limiting.
+  Its separate `production.conf` preserves the HTTPS scheme for secure admin
+  cookies. Never publish Nginx, API, web, PostgreSQL or Caddy's management port.
+- Next.js and the API run as non-root users with production dependencies, bounded
+  container logs and health checks. The web build uses `/api/v1` in the browser
+  and `http://api:4000/api/v1` server-side: no Render hostname is baked in.
+  Workspace injection is enabled for frozen-lockfile portable packaging. After
+  pulling this change locally, run `pnpm install --frozen-lockfile` to refresh links.
+- PostgreSQL 18 uses a persistent volume on a private network. The API uses the
+  non-superuser `electro` role; only the migration job uses the database administrator.
+  Migrations remain centralized in `apps/shared/migrations`.
+- Product uploads live in a separate persistent volume. HTTPS state also persists.
+  Container recreation does not remove these volumes. **Never run `down -v`,
+  `volume prune`, or `system prune --volumes` on this shop.**
+- Boxly starts disabled; enabling it is a deliberate post-testing step. There is
+  no separate delivery worker: polling already runs inside the API.
+
+### 1. Get the reviewed code and generate VPS-only secrets
+
+Prerequisites: Ubuntu LTS, tested SSH-key/sudo access, firewall rules for SSH and
+TCP 80/443, Docker Engine and Compose installed. Do not copy a development `.env`.
+The commands below run **on the VPS**, from the repository root. Use a read-only
+GitHub deploy key if the repository is private; never paste a GitHub token into a
+clone URL or copy your personal SSH private key to the server.
+
+```bash
+sudo apt install git
+git clone https://github.com/hamzabenayed/electro-dougaz.git
+cd electro-dougaz
+
+# Runs a local script in a temporary Node container; refuses to overwrite a file.
+sudo docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$PWD:/work" -w /work node:24-bookworm-slim \
+  node infrastructure/production/init-env.mjs electro-dougaz.tn electrodougaz@gmail.com
+```
+
+`.env.production` is created with mode 600, independent random database passwords,
+and safe integration defaults. The tracked `.env.production.example` is only a
+reference. Protect/back up the real file separately; never send it in chat, commit
+it, paste it into logs, or run/share unredacted `docker compose config` output.
+Changing these password variables after PostgreSQL initialization does **not**
+rotate the database passwords; use a coordinated database-role password rotation.
+
+### 2. Build, migrate, create the owner, and check privately
+
+```bash
+# Run one build at a time on the 4 GB VPS. No live API/database is needed for builds.
+sudo docker compose --env-file .env.production -f docker-compose.production.yml build api
+sudo docker compose --env-file .env.production -f docker-compose.production.yml build web
+sudo docker compose --env-file .env.production -f docker-compose.production.yml up -d --wait postgres
+sudo docker compose --env-file .env.production -f docker-compose.production.yml run --rm migrate
+sudo docker compose --env-file .env.production -f docker-compose.production.yml run --rm admin
+sudo docker compose --env-file .env.production -f docker-compose.production.yml up -d --wait api web nginx
+sudo docker compose --env-file .env.production -f docker-compose.production.yml ps
+```
+
+The admin tool asks for email, display name and a hidden 12+ character password
+inside the terminal: no password goes into shell history or Compose configuration.
+Rerunning it for the same email **resets that account's password**. No shared default
+admin is created. Keep existing shared-admin behavior unchanged.
+
+Check API/database and storefront **without changing DNS**:
+
+```bash
+sudo docker compose --env-file .env.production -f docker-compose.production.yml exec -T api \
+  node -e "fetch('http://127.0.0.1:4000/api/v1/health/ready').then(async r=>{console.log(await r.text());process.exit(r.ok?0:1)})"
+sudo docker compose --env-file .env.production -f docker-compose.production.yml exec -T web \
+  node -e "fetch('http://127.0.0.1:3000').then(r=>{console.log('Storefront HTTP',r.status);process.exit(r.ok?0:1)})"
+```
+
+Do not proceed if a build, migration or health check fails. Check service logs
+locally without sharing credentials/customer data. A 4 GB machine is a starting
+capacity, not a traffic guarantee: monitor memory/disk and prefer building release
+images elsewhere once the shop is live. Container memory limits apply at runtime,
+not to image builds. No host Node.js installation is required.
+
+### 3. Cut over DNS and enable HTTPS
+
+Only after the checks pass, update the OVH DNS **A** record for `@` to the VPS IPv4,
+and make `www` a CNAME to `electro-dougaz.tn.` (replace the old Netlify CNAME).
+Remove/replace stale website A/AAAA records; leave AAAA absent unless IPv6 to this
+VPS has been configured and tested. Preserve NS, MX, SPF, DKIM and other email
+records. If restrictive CAA records exist, allow the certificate authority used by
+Caddy. Both apex and www must resolve to this VPS and port 80/443 must be reachable.
+This step changes the public website; keep previous DNS values for rollback.
+
+```bash
+sudo docker compose --env-file .env.production -f docker-compose.production.yml up -d caddy
+sudo docker compose --env-file .env.production -f docker-compose.production.yml logs --tail=50 caddy
+curl -I https://electro-dougaz.tn
+curl -I https://www.electro-dougaz.tn
+```
+
+Certificate issuance can take time during DNS propagation. Do not repeatedly
+delete certificate volumes or request certificates. Caddy renews automatically;
+no Certbot or manual renewal cron is needed. Protect its data volume: it contains
+certificate keys. Do not enable a second public proxy/CDN until its forwarding and
+client-IP trust settings have been reviewed.
+
+Test HTTPS admin login/logout and remember-me, a product/image upload, stock,
+checkout, order documents and a container restart. Keep Boxly off for these tests.
+Once ready for real deliveries, use `nano .env.production` **on the VPS** to set
+`BOXLY_API_KEY` and `BOXLY_ENABLED=true`; `BOXLY_COD_MODE=order_total` includes the
+customer's delivery fee as requested. Then recreate the API and verify readiness:
+
+```bash
+sudo docker compose --env-file .env.production -f docker-compose.production.yml up -d --wait api
+```
+
+Real parcel creation only belongs in an explicitly approved end-to-end delivery
+test. Payment gateway credentials/integration are not activated by this deployment.
+
+### Operations and launch gates
+
+- Before accepting real orders, set up **encrypted off-server backups** of PostgreSQL,
+  uploaded media, production configuration and certificate data, and test a restore
+  on an isolated instance. A named Docker volume is persistence, **not a backup**;
+  the OVH daily snapshot alone is not sufficient. Remote backup storage/credentials
+  still need to be chosen; this change does not claim to configure that service.
+- For a consistent manual snapshot, schedule a brief maintenance window and stop
+  the API to prevent writes while taking `pg_dump -Fc` and a media archive. Restart
+  and health-check afterwards. Never copy the live PostgreSQL volume as a logical
+  database backup. Restore into a **new** isolated volume and verify products, images,
+  orders, admin access and numbering; keep Boxly disabled during restoration drills.
+- Add external HTTPS/API health monitoring, certificate-expiry alerts, disk/memory
+  alerts and backup-age checks before launch. Health checks mark failures but do not
+  automatically restart a merely unhealthy process; restart policies handle exits.
+- Keep SSH-key-only access and retain OVH KVM recovery access. MFA/account recovery
+  for the application remain separate pre-production security work, not implemented
+  by these container files.
+- For updates, back up first, review/pin the desired Git revision, set a unique
+  `IMAGE_TAG` in `.env.production` (e.g. the Git commit), build both images, run the
+  migration job **once**, and `up -d --wait`. Keep the previous images/configuration
+  for rollback. Never run migrations concurrently. Older code may not support a
+  newer schema; do not blindly roll back across incompatible migrations.
+- Official base-image tags track security updates; record resolved image digests
+  per release. Use `build --pull` during planned upgrades and test before cutover.
+- Regression checks: `pnpm test:deployment`, API/web tests and builds, plus
+  `docker compose --env-file .env.production -f docker-compose.production.yml config --quiet`.
+  The final container build/boot and public HTTPS smoke tests must also pass on Linux.
+- After building the images locally, `pnpm test:deployment:smoke` creates a random,
+  isolated Docker project with synthetic secrets and Boxly disabled. It checks fresh
+  migrations twice, database permissions, media writes, HTTP routing, admin CSRF
+  and secure-cookie login/logout,
+  then deletes **only that test project's** containers/volumes. It reads the example
+  configuration, not `.env` or `.env.production`, and publishes no ports. Run it only
+  against a local test Docker engine, never a production Docker context. Public TLS
+  and the interactive admin prompt still need the VPS checks above.
+
+Reference: [Docker service startup order](https://docs.docker.com/compose/how-tos/startup-order/),
+[PostgreSQL image storage](https://hub.docker.com/_/postgres),
+[Next.js standalone output](https://nextjs.org/docs/app/api-reference/config/next-config-js/output),
+[Caddy automatic HTTPS](https://caddyserver.com/docs/automatic-https).
+
 ## Order documents, yearly numbering and persistent admin sessions (2026-12-02)
 
 - The default individual document and batch export combine **Facture / Bon de livraison**:
