@@ -120,7 +120,9 @@ export function AdminDeliveryNotes({
             Imprimer / Enregistrer les bons en PDF
           </button>
           <p>
-            Choisissez « Enregistrer au format PDF ». Chaque bon commence sur une nouvelle page.
+            Format A5 paysage (demi-feuille A4). Chaque commande commence sur une nouvelle page ;
+            les commandes longues continuent sur les pages suivantes. Choisissez deux pages par
+            feuille pour imprimer sur du papier A4, sans en-têtes ni pieds de page du navigateur.
           </p>
         </div>
       )}

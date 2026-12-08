@@ -4,8 +4,8 @@ export default function TermsPage() {
     <InfoPage kicker="Informations légales" title="Conditions générales de vente" draft>
       <p>
         Les coordonnées légales du vendeur, prix, modalités de commande, livraison, paiement,
-        rétractation, retours, garanties et règlement des litiges doivent être complétés et validés
-        avant la mise en production.
+        garanties, droits légaux des clients et règlement des litiges doivent être complétés et
+        validés avant la mise en production.
       </p>
     </InfoPage>
   );

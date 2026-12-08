@@ -48,6 +48,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe('Delivery note safeguards', () => {
+  it.each(['combined', 'delivery', 'summary'] as const)(
+    'puts recipient and full order total first in the %s document',
+    (kind) => {
+      const { container } = render(<OrderDocument order={order} kind={kind} />);
+      const priority = container.querySelector('.print-document')?.firstElementChild;
+      expect(priority?.classList.contains('document-priority')).toBe(true);
+      expect(priority?.textContent).toContain('Test Client');
+      expect(priority?.textContent).toContain('22000148');
+      expect(priority?.textContent).toContain('10 rue de test');
+      expect(priority?.textContent).toContain('108,000 DT');
+      expect(screen.getAllByText('Total de la commande')).toHaveLength(1);
+    }
+  );
   it('combines item prices, totals and delivery signatures without a stamp charge', () => {
     render(<OrderDocument order={order} kind="combined" />);
     expect(screen.getByText('Facture / Bon de livraison')).toBeTruthy();

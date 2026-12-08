@@ -459,6 +459,23 @@
 .document-details p {
   margin: 0.25rem 0;
 }
+.document-priority {
+  margin-top: 0;
+}
+.document-order-total > strong {
+  display: block;
+  font-size: 1.5rem;
+}
+.document-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 1rem;
+  margin-bottom: 0.75rem;
+}
+.document-status p {
+  margin: 0;
+}
 .branded-document table {
   table-layout: fixed;
 }
@@ -615,6 +632,10 @@
   @page {
     margin: 15mm;
   }
+  @page order-slip {
+    size: A5 landscape;
+    margin: 7mm;
+  }
   html,
   body,
   .admin-app,
@@ -653,6 +674,7 @@
     -webkit-print-color-adjust: exact;
   }
   .print-document {
+    page: order-slip;
     position: static;
     width: 100%;
     border: 0;
@@ -660,6 +682,78 @@
     margin: 0;
     padding: 0;
     border-radius: 0;
+    font-size: 9pt;
+    line-height: 1.2;
+    overflow: visible;
+  }
+  .branded-document .document-heading {
+    padding-bottom: 2mm;
+    margin-bottom: 2mm;
+    gap: 3mm;
+  }
+  .print-document.branded-document p {
+    font-size: inherit;
+    line-height: inherit;
+    margin-block: 0.5mm;
+  }
+  .branded-document .document-heading p {
+    margin: 1mm 0;
+  }
+  .branded-document .document-brand img {
+    flex-basis: 36px;
+    width: 36px;
+    height: 24px;
+    object-fit: contain;
+  }
+  .branded-document .document-brand strong,
+  .branded-document .document-kicker {
+    font-size: 10pt;
+  }
+  .branded-document .document-details {
+    gap: 3mm;
+    margin: 0 0 2mm;
+  }
+  .branded-document .document-details section {
+    padding: 2mm;
+    overflow-wrap: anywhere;
+  }
+  .branded-document .document-details h3 {
+    font-size: 8pt;
+    margin-bottom: 1mm;
+  }
+  .branded-document .document-order-total > strong {
+    font-size: 17pt;
+  }
+  .branded-document .document-status {
+    font-size: 8pt;
+    margin-bottom: 2mm;
+  }
+  .branded-document .document-items td,
+  .branded-document .document-items th {
+    padding: 1.5mm;
+    font-size: 8pt;
+  }
+  .branded-document .document-totals {
+    max-width: 110mm;
+    margin: 2mm 0 2mm auto;
+  }
+  .branded-document .document-totals > div {
+    padding: 0.7mm 2mm;
+  }
+  .branded-document .document-signatures {
+    gap: 3mm;
+    margin: 2mm 0;
+    font-size: 8pt;
+  }
+  .branded-document .document-signatures section {
+    padding: 1.5mm;
+  }
+  .branded-document .document-signatures section > div {
+    min-height: 5mm;
+  }
+  .branded-document > footer {
+    padding-top: 1.5mm;
+    font-size: 7pt;
   }
   .print-document + .print-document {
     break-before: page;

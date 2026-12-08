@@ -41,6 +41,17 @@ function CartProbe() {
   return <output data-testid="cart">{JSON.stringify(lines)}</output>;
 }
 describe('Shopping features', () => {
+  it('shows warranty information without product return-policy text or links', () => {
+    const { container } = render(
+      <CartProvider>
+        <ProductDetail product={{ ...product, warranty: 'Garantie 2 ans' }} />
+      </CartProvider>
+    );
+    expect(screen.getByText('Garantie 2 ans')).toBeTruthy();
+    expect(container.textContent).not.toMatch(/retour/i);
+    expect(container.querySelector('a[href="/retours"]')).toBeNull();
+    expect(container.querySelector('a[href="/garantie"]')).toBeTruthy();
+  });
   it('migrates legacy cart identifiers and merges duplicate variant lines safely', () => {
     const line = {
       id: 'old-product-id',

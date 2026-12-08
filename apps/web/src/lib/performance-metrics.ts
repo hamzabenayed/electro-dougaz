@@ -22,6 +22,7 @@ export function metricRoute(path: string): string | undefined {
       '/contact': 'information',
       '/livraison': 'information',
       '/retours': 'information',
+      '/garantie': 'information',
       '/conditions': 'information',
       '/confidentialite': 'information',
       '/mentions-legales': 'information'

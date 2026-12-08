@@ -1,5 +1,54 @@
 # Electro Dougaz
 
+## Compact order documents and warranty information
+
+Order documents (combined invoice/delivery note, delivery note, and order summary)
+print in **A5 landscape**, half an A4 sheet, with the recipient, address, phone and
+full order total first. Use actual size and disable browser headers/footers; for
+A4 paper, select two pages per sheet. Each order starts a new page and long item
+lists flow onto additional pages without clipping. Prices, delivery fees, payment
+safeguards and the non-fiscal disclaimer remain unchanged; no stamp charge is added.
+
+Customer-facing product, footer and contact links now lead to `/garantie`, with
+warranty assistance only. The old `/retours` URL redirects permanently to that
+page. Navigation links such as “Retour à l’accueil” and factual order/carrier
+statuses are not return-policy offers and remain unchanged. Internal stock,
+refund, and carrier-return records are preserved. This wording change makes no
+claim about overriding customers' legal rights.
+
+Per-product delivery pricing was deferred at the owner's request: no fee fields,
+checkout calculation changes, new migration or environment variables are included.
+Regression coverage: `admin-delivery-notes.test.tsx`, `shopping-features.test.tsx`,
+`e2e/admin-operations.spec.ts` (A5 PDF dimensions/pages),
+`e2e/order-document-overflow.spec.ts` (long orders), and `e2e/warranty.spec.ts`.
+
+## Browser-tab logo
+
+`apps/web/src/app/icon.tsx` uses the existing `public/logo/logo-enhanced.png` brand
+mark to build a small 64×64 PNG favicon, with a white backing for light/dark tabs.
+Next.js adds its icon metadata to storefront and admin pages automatically. The
+icon is prerendered and cached, with no external image service or new environment
+variables. Rebuild/redeploy the web service to publish changes; browsers may retain
+an old tab icon until a refresh or a new tab. Browser regression coverage is in
+`apps/web/e2e/browser-icon.spec.ts` (metadata, image dimensions, size, and logo colors).
+
+## Homepage category shortcuts
+
+The homepage displays the live catalogue categories immediately below search,
+before the promotional banner. Phone layouts use a two-column grid with wrapping
+names and full-card touch targets; no sideways swipe is required to find a category.
+The same links support keyboard navigation and light/dark themes. The all-products
+link opens `/recherche`; category links open their filtered catalogue directly.
+This layout change does not enable or alter Boxly. Production delivery requires
+`BOXLY_ENABLED=true` and a configured `BOXLY_API_KEY` in the running API container.
+
+## Printable website QR code
+
+The direct website QR code and print guidance are in
+[`artifacts/website-qr`](artifacts/website-qr/README.md). PNG and scalable SVG versions
+encode `https://electro-dougaz.tn`; the generator checks decoding independently.
+These are offline print assets and do not change the deployed website.
+
 ## Fresh OVH VPS deployment (2026-12-07)
 
 The production deployment is **separate** from the local database-only

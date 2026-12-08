@@ -21,7 +21,7 @@ for (const width of [320, 390, 768, 1440]) {
       const imageBox = await hero.locator('.hero-offer-product').boundingBox();
       expect(imageBox!.height).toBeGreaterThan(100);
       if (width >= 1440) {
-        await expect(page.locator('.nav-offer-label')).toBeVisible();
+        await expect(page.getByRole('region', { name: 'Achetez par catégorie' })).toBeVisible();
         const header = await page.locator('.header-main').boundingBox();
         expect(header!.width).toBeLessThan(width);
       }

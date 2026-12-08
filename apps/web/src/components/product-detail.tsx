@@ -69,7 +69,7 @@ export function ProductDetail({
             {deliveryEstimate && <p>↗ Livraison estimée : {deliveryEstimate}</p>}
             <p>
               <a href="/livraison">Frais et conditions de livraison</a> ·{' '}
-              <a href="/retours">Retours et garantie</a>
+              <a href="/garantie">Garantie</a>
             </p>
           </div>
         </div>
@@ -90,12 +90,12 @@ export function ProductDetail({
           </dl>
         </details>
         <details>
-          <summary>Garantie et retours</summary>
+          <summary>Garantie</summary>
           <p>
             {product.warranty ||
               'Contactez la boutique pour connaître la garantie applicable à ce produit.'}
           </p>
-          <a href="/retours">Consulter les conditions de retour</a>
+          <a href="/garantie">Informations sur la garantie</a>
         </details>
       </section>
       <RecentProducts slug={product.slug} />

@@ -269,6 +269,10 @@ for (const width of [320, 390, 768, 1440])
         true
       );
       await page.emulateMedia({ media: 'print' });
+      await expect(page.locator('.print-document').first()).toHaveCSS('page', 'order-slip');
+      const priority = page.locator('.print-document').first().locator('.document-priority');
+      await expect(priority).toContainText('Amira');
+      await expect(priority).toContainText('Total de la commande');
       await expect(page.locator('.admin-sidebar')).not.toBeVisible();
       await expect(page.locator('.print-document').first().locator('th').first()).toHaveCSS(
         'background-color',
@@ -282,12 +286,22 @@ for (const width of [320, 390, 768, 1440])
           )
       ).toBe(true);
       if (width === 1440 && colorScheme === 'light') {
+        // Match the printable width of A5 landscape with 7 mm margins at 96 dpi.
+        await page.setViewportSize({ width: 741, height: 1000 });
+        await page
+          .locator('.print-document')
+          .first()
+          .screenshot({ path: info.outputPath('a5-print-preview.png') });
         const pdf = await page.pdf({
           path: info.outputPath('delivery-notes.pdf'),
-          format: 'A4',
+          preferCSSPageSize: true,
           printBackground: true
         });
         expect(pdf.toString('latin1').match(/\/Type \/Page\b/g)?.length).toBe(2);
+        const mediaBox = pdf.toString('latin1').match(/\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]/);
+        expect(mediaBox).not.toBeNull();
+        expect(Math.abs(Number(mediaBox![1]) - 595.28)).toBeLessThan(2);
+        expect(Math.abs(Number(mediaBox![2]) - 419.53)).toBeLessThan(2);
       }
       await page.screenshot({ path: info.outputPath('print-preview.png'), fullPage: true });
       await page.emulateMedia({ media: 'screen' });

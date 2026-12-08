@@ -26,6 +26,26 @@ export function OrderDocument({
     <article
       className={`print-document branded-document${kind !== 'delivery' ? ' document-priced' : ''}`}
     >
+      <div className="document-priority document-details">
+        <section>
+          <h3>Destinataire</h3>
+          <strong>
+            {order.customer.firstName} {order.customer.lastName}
+          </strong>
+          <p>{order.customer.phone}</p>
+          <p>
+            {order.customer.address}
+            <br />
+            {order.customer.governorate}
+          </p>
+        </section>
+        <section className="document-order-total">
+          <h3>Total de la commande</h3>
+          <strong>{formatMillimes(order.totalMillimes)} DT</strong>
+          <p>Livraison incluse : {formatMillimes(order.deliveryMillimes)} DT</p>
+          <p>{order.reference}</p>
+        </section>
+      </div>
       <header className="document-heading">
         <div className="document-brand">
           <Image
@@ -56,33 +76,18 @@ export function OrderDocument({
           </p>
         </div>
       </header>
-      <div className="document-details">
-        <section>
-          <h3>Livrer à</h3>
-          <strong>
-            {order.customer.firstName} {order.customer.lastName}
-          </strong>
-          <p>{order.customer.phone}</p>
-          <p>
-            {order.customer.address}
-            <br />
-            {order.customer.governorate}
-          </p>
-        </section>
-        <section>
-          <h3>Suivi de commande</h3>
-          <strong>{orderLabels[order.status] ?? order.status}</strong>
-          <p>
-            {order.paymentMethod === 'cash_on_delivery'
-              ? 'Paiement en espèces à la livraison'
-              : 'Paiement par carte'}
-          </p>
-          <p>{order.items?.reduce((total, item) => total + item.quantity, 0) ?? 0} article(s)</p>
-          {order.boxly?.shipment?.reference && (
-            <p>Référence Boxly : {order.boxly.shipment.reference}</p>
-          )}
-        </section>
-      </div>
+      <section className="document-status">
+        <strong>{orderLabels[order.status] ?? order.status}</strong>
+        <p>
+          {order.paymentMethod === 'cash_on_delivery'
+            ? 'Paiement en espèces à la livraison'
+            : 'Paiement par carte'}
+        </p>
+        <p>{order.items?.reduce((total, item) => total + item.quantity, 0) ?? 0} article(s)</p>
+        {order.boxly?.shipment?.reference && (
+          <p>Référence Boxly : {order.boxly.shipment.reference}</p>
+        )}
+      </section>
       <table className="document-items">
         <thead>
           <tr>
@@ -118,10 +123,6 @@ export function OrderDocument({
         <div>
           <dt>Frais de livraison</dt>
           <dd>{formatMillimes(order.deliveryMillimes)} DT</dd>
-        </div>
-        <div>
-          <dt>Total de la commande</dt>
-          <dd>{formatMillimes(order.totalMillimes)} DT</dd>
         </div>
         <div>
           <dt>{carrierManaged ? 'Collecte (ancienne saisie locale)' : 'Déjà collecté'}</dt>

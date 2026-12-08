@@ -34,7 +34,7 @@ export function SiteFooter() {
           <div>
             <h2>Aide</h2>
             <Link href="/livraison">Livraison et paiement</Link>
-            <Link href="/retours">Retours et garantie</Link>
+            <Link href="/garantie">Garantie</Link>
             <Link href="/suivi-commande">Suivre ma commande</Link>
             <Link href="/contact">Contact</Link>
           </div>

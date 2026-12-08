@@ -8,8 +8,8 @@ export default function ContactPage() {
         <a className="secondary-button" href="/suivi-commande">
           Suivre une commande
         </a>
-        <a className="secondary-button" href="/retours">
-          Retours et garantie
+        <a className="secondary-button" href="/garantie">
+          Garantie
         </a>
       </div>
     </InfoPage>

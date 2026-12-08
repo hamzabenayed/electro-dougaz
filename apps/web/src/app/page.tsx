@@ -167,24 +167,47 @@ export default async function HomePage() {
         <div className="container mobile-search-wrap">
           <StoreSearch className="search mobile-search" compact />
         </div>
-        <nav className="category-nav" aria-label="Catégories principales">
-          <div className="container category-nav-inner">
-            <Link className="all-categories" href="#categories">
-              <Icon name="grid" size={19} /> Toutes les catégories
-            </Link>
-            <Link href="/categories/smartphones">Téléphones</Link>
-            <Link href="/categories/informatique">Informatique</Link>
-            <Link href="/categories/tv-image">TV & Image</Link>
-            <Link href="/categories/electromenager">Électroménager</Link>
-            <Link href="/categories/gaming">Gaming</Link>
-            <Link className="deals-link" href="/promotions">
-              <Icon name="spark" size={17} /> Bons plans{' '}
-              <span className="nav-offer-label">Promotions</span>
-            </Link>
-          </div>
-        </nav>
       </header>
       <main>
+        <section
+          className="section container category-shortcuts"
+          id="categories"
+          aria-labelledby="categories-title"
+        >
+          <div className="section-heading">
+            <div>
+              <p className="section-kicker">Accès rapide</p>
+              <h2 id="categories-title">Achetez par catégorie</h2>
+            </div>
+            <Link href="/recherche">
+              Tous les produits <Icon name="arrow" size={19} />
+            </Link>
+          </div>
+          <nav className="category-grid" aria-label="Catégories principales">
+            {categories.map((category) => (
+              <Link
+                className="category-card"
+                href={`/categories/${category.slug}`}
+                key={category.slug}
+              >
+                <span className={`category-icon tone-${category.color}`}>
+                  <Icon name={category.icon} size={32} />
+                </span>
+                <span>
+                  <strong>{category.name}</strong>
+                  <small>{category.count}</small>
+                </span>
+                <Icon name="arrow" size={19} />
+              </Link>
+            ))}
+          </nav>
+          {!categories.length && (
+            <p className="empty-state">
+              Les catégories seront bientôt disponibles. Retrouvez tous les produits via la
+              recherche.
+            </p>
+          )}
+        </section>
         <section className="hero-section">
           <div className="hero-atmosphere" aria-hidden="true">
             <span />
@@ -299,35 +322,6 @@ export default async function HomePage() {
                 <small>Conseil avant et après achat</small>
               </p>
             </div>
-          </div>
-        </section>
-        <section className="section container" id="categories">
-          <div className="section-heading">
-            <div>
-              <p className="section-kicker">Accès rapide</p>
-              <h2>Achetez par catégorie</h2>
-            </div>
-            <Link href="#categories">
-              Toutes les catégories <Icon name="arrow" size={19} />
-            </Link>
-          </div>
-          <div className="category-grid">
-            {categories.map((category) => (
-              <Link
-                className="category-card"
-                href={`/categories/${category.slug}`}
-                key={category.name}
-              >
-                <span className={`category-icon tone-${category.color}`}>
-                  <Icon name={category.icon} size={42} />
-                </span>
-                <span>
-                  <strong>{category.name}</strong>
-                  <small>{category.count}</small>
-                </span>
-                <Icon name="arrow" size={19} />
-              </Link>
-            ))}
           </div>
         </section>
         {offers.length > 0 && (
