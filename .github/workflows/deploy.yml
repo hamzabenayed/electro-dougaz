@@ -1,0 +1,119 @@
+name: Test, build and deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never interrupt a deployment half-way through switching containers.
+concurrency:
+  group: electro-production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      api: ${{ steps.publish.outputs.api }}
+      web: ${{ steps.publish.outputs.web }}
+      contract: ${{ steps.contract.outputs.hash }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install locked dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+          npm install --global pnpm@10.18.1
+          pnpm install --frozen-lockfile
+      - name: Validate deployment scripts and application
+        run: |
+          for script in infrastructure/production/auto-deploy/*.sh; do bash -n "$script"; done
+          shellcheck infrastructure/production/auto-deploy/*.sh
+          pnpm test:deployment
+          pnpm --filter @electro/api lint
+          pnpm --filter @electro/web lint
+          pnpm --filter @electro/api typecheck
+          pnpm --filter @electro/api exec vitest run --maxWorkers=2
+          pnpm --filter @electro/web exec vitest run --maxWorkers=2
+      - name: Build web and check printed documents in Chromium
+        run: |
+          pnpm --filter @electro/web build
+          pnpm --filter @electro/web exec playwright install --with-deps chromium
+          pnpm --filter @electro/web exec playwright test e2e/admin-operations.spec.ts e2e/order-document-overflow.spec.ts
+      - name: Build the exact images that will be tested and published
+        run: |
+          docker build --pull --target api --label org.opencontainers.image.revision="$GITHUB_SHA" --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY" -t "electro-dougaz-api:$GITHUB_SHA" .
+          docker build --pull --target web --label org.opencontainers.image.revision="$GITHUB_SHA" --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY" -t "electro-dougaz-web:$GITHUB_SHA" .
+      - name: Test containers with an isolated temporary database
+        env:
+          SMOKE_IMAGE_TAG: ${{ github.sha }}
+        run: pnpm test:deployment:smoke
+      - name: Compute infrastructure and migration compatibility gate
+        id: contract
+        run: echo "hash=$(bash infrastructure/production/auto-deploy/contract.sh)" >> "$GITHUB_OUTPUT"
+      - name: Publish tested images to GitHub Container Registry
+        id: publish
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          registry="ghcr.io/${GITHUB_REPOSITORY,,}"
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null 2>&1' EXIT
+          for service in api web; do
+            image="$registry/$service"
+            docker tag "electro-dougaz-$service:$GITHUB_SHA" "$image:$GITHUB_SHA"
+            docker push "$image:$GITHUB_SHA"
+            digest=$(docker image inspect "$image:$GITHUB_SHA" --format '{{index .RepoDigests 0}}')
+            [[ "$digest" == "$image@sha256:"* ]]
+            echo "$service=${digest##*@}" >> "$GITHUB_OUTPUT"
+          done
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && vars.AUTO_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://electro-dougaz.tn
+    steps:
+      - name: Deploy by immutable digest through restricted SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          API_DIGEST: ${{ needs.build.outputs.api }}
+          WEB_DIGEST: ${{ needs.build.outputs.web }}
+          CONTRACT: ${{ needs.build.outputs.contract }}
+        run: |
+          set -euo pipefail
+          [[ "$VPS_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]+$ ]]
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$API_DIGEST" =~ ^sha256:[a-f0-9]{64}$ && "$WEB_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          [[ "$CONTRACT" =~ ^[a-f0-9]{64}$ ]]
+          test -n "$VPS_SSH_KEY" && test -n "$VPS_KNOWN_HOSTS"
+          umask 077
+          key_file=$(mktemp "$RUNNER_TEMP/deploy-key.XXXXXX")
+          hosts_file=$(mktemp "$RUNNER_TEMP/deploy-hosts.XXXXXX")
+          trap 'rm -f "$key_file" "$hosts_file"' EXIT
+          printf '%s\n' "$VPS_SSH_KEY" > "$key_file"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$hosts_file"
+          ssh -T -i "$key_file" -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$hosts_file" \
+            -o ConnectTimeout=15 -o ServerAliveInterval=30 -o ServerAliveCountMax=10 \
+            "electro-deploy@$VPS_HOST" "deploy $GITHUB_SHA $API_DIGEST $WEB_DIGEST $CONTRACT"

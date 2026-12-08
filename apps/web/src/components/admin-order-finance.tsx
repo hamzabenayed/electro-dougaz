@@ -195,7 +195,8 @@ export function AdminOrderFinance({ order }: { order: ApiOrder }) {
           </button>
         </div>
         <p>
-          Format A5 portrait (demi-feuille A4), avec le destinataire et le total en tête. Dans les
+          Papier demi-feuille : choisissez A5 portrait et taille réelle (100 %), avec le
+          destinataire et le total en tête. Le QR code ouvre le site de la boutique. Dans les
           paramètres d’impression du navigateur, décochez « En-têtes et pieds de page » pour ne pas
           imprimer le lien privé de la commande, la date et le titre de la page. Les commandes
           longues continuent sur les pages suivantes.

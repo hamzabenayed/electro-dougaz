@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, type FormEvent } from 'react';
-import { PageShell } from '../../components/page-shell';
+import { InfoPage, InfoSection } from '../../components/info-page';
 
 import { apiRequest } from '../../lib/api';
 import { OrderTimeline, type TrackingResult } from '../../components/order-timeline';
@@ -34,41 +34,62 @@ export default function TrackingPage() {
     }
   }
   return (
-    <PageShell>
-      <section className="page-heading">
-        <p className="section-kicker">Sans compte</p>
-        <h1>Suivre ma commande</h1>
-        <p>Saisissez la référence reçue après validation et le téléphone associé.</p>
-      </section>
-      <form className="form-card narrow-form" onSubmit={(event) => void track(event)}>
-        <label>
-          Référence de commande
-          <input
-            name="reference"
-            maxLength={40}
-            autoCapitalize="characters"
-            spellCheck={false}
-            placeholder="ED-2026-…"
-            required
-          />
-        </label>
-        <label>
-          Numéro de téléphone
-          <input
-            name="phone"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            pattern="\+?[0-9 ]{8,16}"
-            required
-          />
-        </label>
-        <button className="primary-button" type="submit" disabled={busy}>
-          {busy ? 'Recherche en cours…' : 'Afficher le suivi'}
-        </button>
-      </form>
-      {error ? <p role="alert">{error}</p> : null}
+    <InfoPage
+      current="/suivi-commande"
+      kicker="Votre commande, simplement"
+      title="Suivre ma commande"
+      description="Retrouvez le dernier statut de votre commande, sans créer de compte. Munissez-vous de votre référence et du téléphone utilisé lors de l’achat."
+    >
+      <InfoSection icon="search" title="Retrouver votre commande">
+        <form
+          className="form-card narrow-form tracking-form"
+          aria-busy={busy}
+          onSubmit={(event) => void track(event)}
+        >
+          <label>
+            <span id="tracking-reference-label">Référence de commande</span>
+            <input
+              name="reference"
+              aria-labelledby="tracking-reference-label"
+              aria-describedby="tracking-reference-hint"
+              maxLength={40}
+              autoCapitalize="characters"
+              spellCheck={false}
+              placeholder="ED-2026-…"
+              required
+            />
+            <small id="tracking-reference-hint">
+              La référence figure sur votre confirmation et votre document de commande.
+            </small>
+          </label>
+          <label>
+            Numéro de téléphone
+            <input
+              name="phone"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              pattern="\+?[0-9 ]{8,16}"
+              required
+            />
+          </label>
+          <button className="primary-button" type="submit" disabled={busy}>
+            {busy ? 'Recherche en cours…' : 'Afficher le suivi'}
+          </button>
+        </form>
+      </InfoSection>
+      {error ? (
+        <p className="tracking-feedback" role="alert">
+          {error}
+        </p>
+      ) : null}
       {result ? <OrderTimeline result={result} /> : null}
-    </PageShell>
+      <InfoSection icon="shield" title="Un suivi qui protège vos informations">
+        <p>
+          La référence et le numéro de téléphone associé sont nécessaires pour consulter votre
+          commande. Le statut ne constitue pas une localisation en direct du livreur.
+        </p>
+      </InfoSection>
+    </InfoPage>
   );
 }

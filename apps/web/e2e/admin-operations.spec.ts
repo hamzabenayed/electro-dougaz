@@ -288,6 +288,13 @@ for (const width of [320, 390, 768, 1440])
       if (width === 1440 && colorScheme === 'light') {
         // Match the printable width of A5 portrait with 7 mm margins at 96 dpi.
         await page.setViewportSize({ width: 506, height: 1000 });
+        const document = page.locator('.print-document').first();
+        const bounds = await document.boundingBox();
+        expect(bounds!.height).toBeGreaterThanOrEqual(735);
+        expect(bounds!.height).toBeLessThan(742);
+        const qr = document.getByRole('img', { name: 'QR code vers le site Electro Dougaz' });
+        await expect(qr).toBeVisible();
+        await qr.screenshot({ path: info.outputPath('printed-website-qr.png') });
         await page
           .locator('.print-document')
           .first()

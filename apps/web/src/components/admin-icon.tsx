@@ -10,6 +10,8 @@ export type AdminIconName =
   | 'refresh'
   | 'truck'
   | 'mail'
+  | 'phone'
+  | 'message'
   | 'clock'
   | 'image'
   | 'dashboard'
@@ -48,6 +50,12 @@ export function AdminIcon({ name, size = 20 }: Readonly<{ name: AdminIconName; s
       <path d="M3 5h11v12H3zM14 9h4l3 4v4h-7M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4M18 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4" />
     ),
     mail: <path d="M3 5h18v14H3zM3 5l9 8 9-8" />,
+    phone: (
+      <path d="M5 3h4l1 5-3 2a14 14 0 0 0 7 7l2-3 5 1v4a2 2 0 0 1-2 2C10 21 3 14 3 5a2 2 0 0 1 2-2Z" />
+    ),
+    message: (
+      <path d="M21 11a9 9 0 0 1-9 9 10 10 0 0 1-4-1l-5 2 2-5a10 10 0 0 1-1-4 9 9 0 1 1 17-1ZM8 10h8M8 14h5" />
+    ),
     clock: (
       <>
         <circle cx="12" cy="12" r="9" />

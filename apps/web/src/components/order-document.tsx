@@ -3,6 +3,7 @@ import Image from 'next/image';
 import logo from '../../../../public/logo/logo-enhanced.png';
 import { formatMillimes } from '../lib/api';
 import { orderLabels, type ApiOrder } from '../lib/orders';
+import { WebsiteQrCode } from './website-qr-code';
 
 export type DeliveryOrder = ApiOrder & { collectedMillimes: number; refundedMillimes: number };
 export function OrderDocument({
@@ -24,7 +25,7 @@ export function OrderDocument({
     !['cancelled', 'returned', 'payment_failed'].includes(order.status);
   return (
     <article
-      className={`print-document branded-document${kind !== 'delivery' ? ' document-priced' : ''}`}
+      className={`print-document branded-document${kind !== 'delivery' ? ' document-priced' : ''}${(order.items?.length ?? 0) <= 4 ? ' document-short' : ''}`}
     >
       <div className="document-priority document-details">
         <section>
@@ -170,8 +171,16 @@ export function OrderDocument({
           </section>
         </div>
       )}
-      <footer>
-        Merci pour votre confiance. <strong>Electro Dougaz</strong>
+      <footer className="document-footer">
+        <div>
+          <strong>Merci pour votre confiance.</strong>
+          <p>Electro Dougaz</p>
+          <span>electro-dougaz.tn</span>
+        </div>
+        <figure className="document-qr-block">
+          <WebsiteQrCode />
+          <figcaption>Scannez pour visiter notre boutique</figcaption>
+        </figure>
       </footer>
     </article>
   );

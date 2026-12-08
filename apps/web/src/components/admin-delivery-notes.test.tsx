@@ -60,6 +60,10 @@ describe('Delivery note safeguards', () => {
       expect(priority?.textContent).toContain('108,000 DT');
       expect(screen.getAllByText('Total de la commande')).toHaveLength(1);
       expect(container.querySelector('.print-document a')).toBeNull();
+      expect(screen.getByRole('img', { name: 'QR code vers le site Electro Dougaz' })).toBeTruthy();
+      expect(container.querySelector('.print-document')?.classList.contains('document-short')).toBe(
+        true
+      );
       expect(screen.queryByText(/ne constitue pas une facture fiscale/)).toBeNull();
     }
   );

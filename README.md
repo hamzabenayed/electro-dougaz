@@ -1,5 +1,44 @@
 # Electro Dougaz
 
+## Customer help pages and half-sheet documents
+
+Contact, delivery/payment, warranty, tracking and the three information pages share
+a responsive help-center layout, with accessible navigation, touch targets and
+light/dark themes. Contact channels, address, hours, fee and delivery estimate come
+from public store settings; missing details are not invented. Loading, retry and
+empty states are included. Maps/WhatsApp open only when clicked; no map iframe is
+loaded. Legal pages retain their provisional-content warning pending owner review.
+
+Short order documents use the full printable **A5 portrait** area (195 mm minimum
+content height inside 7 mm margins), with recipient/total first and a vector QR in
+the footer. Long item lists continue without clipping. The QR reuses the verified
+geometry in `artifacts/website-qr` and encodes only `https://electro-dougaz.tn`:
+no customer data, authentication token or private admin URL. No external QR service
+or new runtime dependency is used. For pre-cut half sheets choose **A5 portrait,
+actual size/100%**; turn off browser headers/footers. For uncut A4 use two pages per
+sheet with an appropriate landscape sheet arrangement. Physical printer margins
+and scanner readability still need a real-paper check.
+
+Coverage: `public-store-settings.test.tsx`, `website-qr-code.test.tsx`, existing
+order document tests and `e2e/help-center.spec.ts`, plus the short/long PDF checks.
+CI/CD setup remains pending; this UI change does not activate deployment or change
+the database, delivery pricing or Boxly configuration.
+
+## Automatic VPS deployment
+
+The GitHub Actions workflow in `.github/workflows/deploy.yml` tests and builds
+API/web images on GitHub, publishes them to GHCR, and deploys immutable digests
+through a restricted VPS SSH account. Deployment is **disabled until configured**
+with `AUTO_DEPLOY_ENABLED=true` and the three deployment secrets. Production
+`.env.production` and Boxly credentials remain on the VPS. Failed activation
+attempts restore previous images; migrations/infrastructure changes require manual
+approval and are never applied automatically. There may be brief restart downtime.
+
+Follow the [one-time setup and recovery runbook](infrastructure/production/auto-deploy/README.md).
+After enabling automation, use its recorded image overrides for manual operations,
+not the old local-image update commands. No database or application-env changes are
+required for this feature. `pnpm test:deployment` includes deployment failure-path tests.
+
 ## Compact order documents and warranty information
 
 Order documents (combined invoice/delivery note, delivery note, and order summary)

@@ -11,6 +11,7 @@ import './promotion-showcase.css';
 import './storefront-hero.css';
 import './store-search.css';
 import './catalog-cards.css';
+import './help-center.css';
 
 export const metadata: Metadata = {
   title: {
