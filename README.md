@@ -3,11 +3,15 @@
 ## Compact order documents and warranty information
 
 Order documents (combined invoice/delivery note, delivery note, and order summary)
-print in **A5 landscape**, half an A4 sheet, with the recipient, address, phone and
+print in **A5 portrait**, half an A4 sheet, with the recipient, address, phone and
 full order total first. Use actual size and disable browser headers/footers; for
 A4 paper, select two pages per sheet. Each order starts a new page and long item
 lists flow onto additional pages without clipping. Prices, delivery fees, payment
-safeguards and the non-fiscal disclaimer remain unchanged; no stamp charge is added.
+safeguards remain unchanged; no stamp charge is added. The requested document
+disclaimer is no longer printed. This presentation change does not change payment
+records or establish tax compliance. Documents contain no admin links; disable
+the browser's **Headers and footers** print setting to omit its automatically
+added admin URL, title and date. The website cannot control that browser setting.
 
 Customer-facing product, footer and contact links now lead to `/garantie`, with
 warranty assistance only. The old `/retours` URL redirects permanently to that

@@ -633,7 +633,7 @@
     margin: 15mm;
   }
   @page order-slip {
-    size: A5 landscape;
+    size: A5 portrait;
     margin: 7mm;
   }
   html,

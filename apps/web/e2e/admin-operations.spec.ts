@@ -286,8 +286,8 @@ for (const width of [320, 390, 768, 1440])
           )
       ).toBe(true);
       if (width === 1440 && colorScheme === 'light') {
-        // Match the printable width of A5 landscape with 7 mm margins at 96 dpi.
-        await page.setViewportSize({ width: 741, height: 1000 });
+        // Match the printable width of A5 portrait with 7 mm margins at 96 dpi.
+        await page.setViewportSize({ width: 506, height: 1000 });
         await page
           .locator('.print-document')
           .first()
@@ -295,13 +295,18 @@ for (const width of [320, 390, 768, 1440])
         const pdf = await page.pdf({
           path: info.outputPath('delivery-notes.pdf'),
           preferCSSPageSize: true,
+          displayHeaderFooter: false,
           printBackground: true
         });
         expect(pdf.toString('latin1').match(/\/Type \/Page\b/g)?.length).toBe(2);
         const mediaBox = pdf.toString('latin1').match(/\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]/);
         expect(mediaBox).not.toBeNull();
-        expect(Math.abs(Number(mediaBox![1]) - 595.28)).toBeLessThan(2);
-        expect(Math.abs(Number(mediaBox![2]) - 419.53)).toBeLessThan(2);
+        expect(Math.abs(Number(mediaBox![1]) - 419.53)).toBeLessThan(2);
+        expect(Math.abs(Number(mediaBox![2]) - 595.28)).toBeLessThan(2);
+        await expect(page.locator('.print-document a')).toHaveCount(0);
+        await expect(page.locator('.print-document').first()).not.toContainText(
+          'ne constitue pas une facture fiscale'
+        );
       }
       await page.screenshot({ path: info.outputPath('print-preview.png'), fullPage: true });
       await page.emulateMedia({ media: 'screen' });

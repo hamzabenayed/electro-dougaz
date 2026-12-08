@@ -172,10 +172,6 @@ export function OrderDocument({
       )}
       <footer>
         Merci pour votre confiance. <strong>Electro Dougaz</strong>
-        <br />
-        <small>
-          Document de suivi — ne constitue pas une facture fiscale ni une preuve de paiement.
-        </small>
       </footer>
     </article>
   );

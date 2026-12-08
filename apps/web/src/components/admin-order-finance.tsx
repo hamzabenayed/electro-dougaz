@@ -195,9 +195,10 @@ export function AdminOrderFinance({ order }: { order: ApiOrder }) {
           </button>
         </div>
         <p>
-          Format A5 paysage (demi-feuille A4), avec le destinataire et le total en tête. Choisissez
-          « Enregistrer au format PDF », sans en-têtes ni pieds de page du navigateur. Les commandes
-          longues continuent sur les pages suivantes. Ce document n’est pas une facture fiscale.
+          Format A5 portrait (demi-feuille A4), avec le destinataire et le total en tête. Dans les
+          paramètres d’impression du navigateur, décochez « En-têtes et pieds de page » pour ne pas
+          imprimer le lien privé de la commande, la date et le titre de la page. Les commandes
+          longues continuent sur les pages suivantes.
         </p>
         {loaded ? (
           <OrderDocument

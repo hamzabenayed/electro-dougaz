@@ -59,6 +59,8 @@ describe('Delivery note safeguards', () => {
       expect(priority?.textContent).toContain('10 rue de test');
       expect(priority?.textContent).toContain('108,000 DT');
       expect(screen.getAllByText('Total de la commande')).toHaveLength(1);
+      expect(container.querySelector('.print-document a')).toBeNull();
+      expect(screen.queryByText(/ne constitue pas une facture fiscale/)).toBeNull();
     }
   );
   it('combines item prices, totals and delivery signatures without a stamp charge', () => {
@@ -72,7 +74,7 @@ describe('Delivery note safeguards', () => {
     expect(screen.getByText('Remis par le livreur')).toBeTruthy();
     expect(screen.getByText('Réceptionné par le client')).toBeTruthy();
     expect(screen.queryByText(/timbre/i)).toBeNull();
-    expect(screen.getByText(/ne constitue pas une facture fiscale/)).toBeTruthy();
+    expect(screen.queryByText(/ne constitue pas une facture fiscale/)).toBeNull();
   });
   it('waits for authenticated data and the logo before enabling printing', async () => {
     render(
@@ -127,10 +129,10 @@ describe('Delivery note safeguards', () => {
       expect(screen.getByText('SKU-001')).toBeTruthy();
     }
   );
-  it('shows the remaining cash balance and keeps the non-fiscal disclaimer', () => {
+  it('shows the remaining cash balance without the removed disclaimer', () => {
     render(<OrderDocument order={order} collected={8000} />);
     const balance = screen.getByText('Reste à collecter').parentElement;
     expect(balance?.textContent).toContain('100,000 DT');
-    expect(screen.getByText(/ne constitue pas une facture fiscale/)).toBeTruthy();
+    expect(screen.queryByText(/ne constitue pas une facture fiscale/)).toBeNull();
   });
 });
