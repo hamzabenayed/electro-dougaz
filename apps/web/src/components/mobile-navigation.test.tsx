@@ -14,6 +14,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  window.history.replaceState(null, '', '/');
 });
 
 function renderNavigation() {
@@ -25,6 +26,32 @@ function renderNavigation() {
 }
 
 describe('shared storefront bottom navigation', () => {
+  it('scrolls to the visible categories on every repeated activation without changing history', () => {
+    window.history.replaceState(null, '', '/#categories');
+    const { container } = renderNavigation();
+    const hidden = document.createElement('section');
+    hidden.id = 'categories';
+    hidden.hidden = true;
+    const visible = document.createElement('section');
+    visible.id = 'categories';
+    visible.getClientRects = () => [new DOMRect()] as unknown as DOMRectList;
+    const scrollVisible = vi.fn();
+    const scrollHidden = vi.fn();
+    visible.scrollIntoView = scrollVisible;
+    hidden.scrollIntoView = scrollHidden;
+    container.append(hidden, visible);
+    const historyLength = window.history.length;
+    const link = container.querySelector('a[href="/#categories"]')!;
+
+    fireEvent.click(link);
+    fireEvent.click(link);
+
+    expect(scrollVisible).toHaveBeenCalledTimes(2);
+    expect(scrollVisible).toHaveBeenCalledWith({ block: 'start' });
+    expect(scrollHidden).not.toHaveBeenCalled();
+    expect(window.history.length).toBe(historyLength);
+    expect(window.location.hash).toBe('#categories');
+  });
   it.each(['/', '/suivi-commande', '/panier', '/commande', '/contact', '/produits/demo'])(
     'remains available on %s',
     (pathname) => {

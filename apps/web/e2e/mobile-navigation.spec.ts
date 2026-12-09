@@ -63,7 +63,20 @@ for (const width of [320, 390, 1024, 1366]) {
         );
         await nav.getByRole('link', { name: 'Catégories', exact: true }).click();
         await expect(page).toHaveURL(/\/#categories$/);
-        await expect(page.locator('#categories')).toBeInViewport();
+        const categories = page.locator('#categories:visible');
+        await expect(categories).toBeInViewport();
+        // Repeated taps on the same hash must bring users back after scrolling away.
+        for (let attempt = 0; attempt < 2; attempt++) {
+          await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+          await expect(categories).not.toBeInViewport();
+          await nav.locator('a[href="/#categories"]').click();
+          await expect(categories).toBeInViewport();
+          await expect(page).toHaveURL(/\/#categories$/);
+        }
+        await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+        await nav.locator('a[href="/#categories"]').focus();
+        await page.keyboard.press('Enter');
+        await expect(categories).toBeInViewport();
         for (const path of [
           '/panier',
           '/commande',

@@ -9,12 +9,16 @@ offset and placeholder are removed: the bar docks at the bottom, with device
 safe-area padding inside it and matching page space so the footer stays reachable.
 The product purchase bar sits above the navigation; the cart remains a modal drawer.
 Categories always links to `/#categories`, including from another page.
+Repeated taps (or keyboard activation) scroll back to the visible categories section
+even when the URL already contains that anchor, without adding history entries.
+Modified clicks retain normal browser behavior; scrolling respects reduced motion.
 
 The bar is shown on layouts up to 1024 px and on touch-first (coarse pointer,
 no hover) tablets up to 1366 px in landscape. Wider mouse/trackpad layouts keep
 desktop navigation. Active destinations, 44 px minimum controls and theme tokens
 are shared. Tests cover route changes, checkout, drawer interaction, safe-area
-simulation, both themes, tablet layouts, desktop/admin exclusion and printing.
+simulation, repeated category navigation, both themes, tablet layouts, desktop/admin
+exclusion and printing.
 Native browser keyboards and notches still need a physical-device check.
 
 ## Customer help pages and half-sheet documents
