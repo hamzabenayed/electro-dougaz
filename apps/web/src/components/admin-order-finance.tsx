@@ -195,11 +195,12 @@ export function AdminOrderFinance({ order }: { order: ApiOrder }) {
           </button>
         </div>
         <p>
-          Papier demi-feuille : choisissez A5 portrait et taille réelle (100 %), avec le
-          destinataire et le total en tête. Le QR code ouvre le site de la boutique. Dans les
-          paramètres d’impression du navigateur, décochez « En-têtes et pieds de page » pour ne pas
-          imprimer le lien privé de la commande, la date et le titre de la page. Les commandes
-          longues continuent sur les pages suivantes.
+          Choisissez A4 portrait, une page par feuille et taille réelle (100 %). Le document occupe
+          toute la largeur imprimable et la moitié supérieure de la feuille pour une commande
+          courte, avec le destinataire et le total en tête. Le QR code ouvre le site de la boutique.
+          Dans les paramètres d’impression du navigateur, décochez « En-têtes et pieds de page »
+          pour ne pas imprimer le lien privé de la commande, la date et le titre de la page. Les
+          commandes longues continuent sur les pages suivantes.
         </p>
         {loaded ? (
           <OrderDocument

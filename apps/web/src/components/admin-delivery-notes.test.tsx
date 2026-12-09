@@ -4,9 +4,15 @@ import { AdminDeliveryNotes } from './admin-delivery-notes';
 import { OrderDocument, type DeliveryOrder } from './order-document';
 
 vi.mock('next/image', () => ({
-  default: ({ alt, onLoad }: { alt: string; onLoad?: () => void }) => (
-    <img alt={alt} onLoad={onLoad} src="/test-logo.png" />
-  )
+  default: ({
+    alt,
+    onLoad,
+    loading
+  }: {
+    alt: string;
+    onLoad?: () => void;
+    loading?: 'eager' | 'lazy';
+  }) => <img alt={alt} onLoad={onLoad} loading={loading} src="/test-logo.png" />
 }));
 const order: DeliveryOrder = {
   id: 'order',
@@ -60,6 +66,7 @@ describe('Delivery note safeguards', () => {
       expect(priority?.textContent).toContain('108,000 DT');
       expect(screen.getAllByText('Total de la commande')).toHaveLength(1);
       expect(container.querySelector('.print-document a')).toBeNull();
+      expect(screen.getByAltText('Electro Dougaz').getAttribute('loading')).toBe('eager');
       expect(screen.getByRole('img', { name: 'QR code vers le site Electro Dougaz' })).toBeTruthy();
       expect(container.querySelector('.print-document')?.classList.contains('document-short')).toBe(
         true

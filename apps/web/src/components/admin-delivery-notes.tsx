@@ -120,12 +120,12 @@ export function AdminDeliveryNotes({
             Imprimer / Enregistrer les bons en PDF
           </button>
           <p>
-            Papier demi-feuille : A5 portrait, taille réelle (100 %). Le QR code ouvre le site de la
-            boutique. Chaque commande commence sur une nouvelle page ; les commandes longues
-            continuent sur les pages suivantes. Choisissez deux pages par feuille pour imprimer sur
-            du papier A4. Décochez « En-têtes et pieds de page » dans les paramètres d’impression du
-            navigateur pour ne pas imprimer le lien privé de l’administration, la date et le titre
-            de la page.
+            A4 portrait, une page par feuille, taille réelle (100 %). Chaque commande courte occupe
+            toute la largeur imprimable et la moitié supérieure de sa feuille. Le QR code ouvre le
+            site de la boutique. Chaque commande commence sur une nouvelle page ; les commandes
+            longues continuent sans couper les articles. Décochez « En-têtes et pieds de page » dans
+            les paramètres d’impression du navigateur pour ne pas imprimer le lien privé de
+            l’administration, la date et le titre de la page.
           </p>
         </div>
       )}

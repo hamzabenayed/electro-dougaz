@@ -9,15 +9,21 @@ from public store settings; missing details are not invented. Loading, retry and
 empty states are included. Maps/WhatsApp open only when clicked; no map iframe is
 loaded. Legal pages retain their provisional-content warning pending owner review.
 
-Short order documents use the full printable **A5 portrait** area (195 mm minimum
-content height inside 7 mm margins), with recipient/total first and a vector QR in
-the footer. Long item lists continue without clipping. The QR reuses the verified
-geometry in `artifacts/website-qr` and encodes only `https://electro-dougaz.tn`:
+Order documents now print on **A4 portrait**, across the full printable width
+(196 mm inside 7 mm margins). Short orders fill the top half (134 mm minimum
+content height), with recipient/total first, totals beside signatures and a vector
+QR in the footer. Non-document dashboard branches are removed from print layout,
+not merely hidden, to prevent reserved space and extra blank pages. One short
+order produces one A4 sheet; a batch starts each order on a separate sheet. Long
+item lists continue without clipping rather than shrinking or discarding items.
+The logo loads eagerly so a preview below a long order history does not block
+printing. The QR reuses the verified geometry in `artifacts/website-qr` and encodes
+only `https://electro-dougaz.tn`:
 no customer data, authentication token or private admin URL. No external QR service
-or new runtime dependency is used. For pre-cut half sheets choose **A5 portrait,
-actual size/100%**; turn off browser headers/footers. For uncut A4 use two pages per
-sheet with an appropriate landscape sheet arrangement. Physical printer margins
-and scanner readability still need a real-paper check.
+or new runtime dependency is used. Choose **A4 portrait, one page per sheet,
+actual size/100%**; turn off browser headers/footers. Cut the sheet horizontally
+after printing if needed. This replaces the former narrow A5 portrait setup.
+Physical printer margins and scanner readability still need a real-paper check.
 
 Coverage: `public-store-settings.test.tsx`, `website-qr-code.test.tsx`, existing
 order document tests and `e2e/help-center.spec.ts`, plus the short/long PDF checks.
@@ -42,9 +48,9 @@ required for this feature. `pnpm test:deployment` includes deployment failure-pa
 ## Compact order documents and warranty information
 
 Order documents (combined invoice/delivery note, delivery note, and order summary)
-print in **A5 portrait**, half an A4 sheet, with the recipient, address, phone and
-full order total first. Use actual size and disable browser headers/footers; for
-A4 paper, select two pages per sheet. Each order starts a new page and long item
+print across the top half of **A4 portrait**, with the recipient, address, phone and
+full order total first. Use actual size, one page per sheet and disable browser
+headers/footers. Each order starts a new page and long item
 lists flow onto additional pages without clipping. Prices, delivery fees, payment
 safeguards remain unchanged; no stamp charge is added. The requested document
 disclaimer is no longer printed. This presentation change does not change payment
@@ -1050,6 +1056,7 @@ The homepage promotion grid uses a padded, bounded responsive panel and shows up
 Checks: `pnpm --filter @electro/web test`, `pnpm --filter @electro/web build`, then
 `pnpm --filter @electro/web exec playwright test e2e/hero-promotions.spec.ts`.
 Browser checks use the synthetic catalogue, not the production database.
+
 ## Boxly delivery integration (API v1)
 
 ### Ownership and permanent traceability
@@ -1110,6 +1117,7 @@ without it those cases are skipped.
 Opt-in backend integration: confirming a COD order atomically queues one Boxly shipment. The admin supplies the **city/locality** (not inferred from the governorate), reviews all 14 API fields, and can provide the second phone, declared weight, piece count, contents, notes, fragile and opening permissions. Existing confirmed orders and historical parcel payloads are not backfilled or resent. Confirmation creates `type=livraison`; exchanges/returns require a separate business workflow and are not inferred from order status.
 
 Deployment order:
+
 1. Back up the database and run `pnpm db:migrate` against the intended database **before deploying this API**. Required migrations: `apps/shared/migrations/20261201010000_boxly_shipments.sql`, `20261201020000_boxly_operations.sql`, `20261201030000_boxly_tracking.sql`, and `20261201040000_boxly_traceability.sql`. Pushing/deploying does not run migrations automatically. Do not run migrations concurrently.
 2. Deploy the API and frontend with `BOXLY_ENABLED=false`.
 3. Confirm with Boxly that COD uses TND and whether the customer delivery charge belongs in COD. Set backend-only `BOXLY_COD_MODE=order_total` (includes delivery) or `subtotal` (excludes delivery). No implicit default.
@@ -1139,12 +1147,12 @@ reload the page to see backend updates, or use the existing synchronization butt
 
 Only the codes evidenced by the supplied API examples are mapped:
 
-| Boxly status | Local order update |
-| --- | --- |
-| `en_attente` | Save tracking only; never move an order backwards |
-| `enleve` | `confirmed` / `preparing` → `shipped` (Expédiée) |
-| `livre` | `confirmed` / `preparing` / `shipped` / `delivery_failed` → `delivered` (Livrée) |
-| Any other valid code | Save tracking for review; no invented transition |
+| Boxly status         | Local order update                                                               |
+| -------------------- | -------------------------------------------------------------------------------- |
+| `en_attente`         | Save tracking only; never move an order backwards                                |
+| `enleve`             | `confirmed` / `preparing` → `shipped` (Expédiée)                                 |
+| `livre`              | `confirmed` / `preparing` / `shipped` / `delivery_failed` → `delivered` (Livrée) |
+| Any other valid code | Save tracking for review; no invented transition                                 |
 
 A matching latest history event is required for an automatic transition. Empty histories
 are displayed but do not advance orders; contradictory events or timestamps more than
@@ -1195,22 +1203,22 @@ Managers/owners can cancel a verified parcel before local shipment (`confirmed`/
 
 ### Fields and missing-data investigation
 
-| Boxly field | Source / behavior |
-| --- | --- |
-| `destinataire_nom` | Saved first name + last name |
-| `destinataire_telephone` | Saved normalized Tunisian phone |
-| `destinataire_telephone2` | Optional admin input, normalized to 8 digits |
-| `destinataire_adresse` | Saved complete street address |
-| `destinataire_ville` | Required admin city/locality; never guessed from governorate |
-| `destinataire_gouvernorat` | Saved governorate |
-| `cod` | Server-calculated millimes / 1000; `order_total` includes delivery |
-| `poids` | Optional declared numeric weight; never invented from product count |
-| `nb_pieces` | Admin-declared count, default 1; not automatically the number of purchased items |
-| `nature` | Admin form prefilled with product names and quantities; editable |
-| `notes` | Admin form prefilled with the store order reference; editable |
-| `fragile` | Explicit checkbox, default false |
-| `ouvrable` | Explicit checkbox, default false |
-| `type` | `livraison` for this confirmation workflow |
+| Boxly field                | Source / behavior                                                                |
+| -------------------------- | -------------------------------------------------------------------------------- |
+| `destinataire_nom`         | Saved first name + last name                                                     |
+| `destinataire_telephone`   | Saved normalized Tunisian phone                                                  |
+| `destinataire_telephone2`  | Optional admin input, normalized to 8 digits                                     |
+| `destinataire_adresse`     | Saved complete street address                                                    |
+| `destinataire_ville`       | Required admin city/locality; never guessed from governorate                     |
+| `destinataire_gouvernorat` | Saved governorate                                                                |
+| `cod`                      | Server-calculated millimes / 1000; `order_total` includes delivery               |
+| `poids`                    | Optional declared numeric weight; never invented from product count              |
+| `nb_pieces`                | Admin-declared count, default 1; not automatically the number of purchased items |
+| `nature`                   | Admin form prefilled with product names and quantities; editable                 |
+| `notes`                    | Admin form prefilled with the store order reference; editable                    |
+| `fragile`                  | Explicit checkbox, default false                                                 |
+| `ouvrable`                 | Explicit checkbox, default false                                                 |
+| `type`                     | `livraison` for this confirmation workflow                                       |
 
 Blank optional values are omitted, not sent as empty strings. Backend validation rejects nulls, unknown options, string booleans and COD/type overrides. Local safety limits: weight 0.001–1000 (up to 3 decimals), pieces 1–100, contents 1000 characters, notes 2000 characters. These are application limits, not confirmed Boxly limits. The supplied docs do not define weight units or the exact interpretation of `nb_pieces`; confirm both before entering non-default values. Oversized contents are flagged for review, not silently truncated.
 

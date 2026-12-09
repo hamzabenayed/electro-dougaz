@@ -656,8 +656,11 @@
     margin: 15mm;
   }
   @page order-slip {
-    size: A5 portrait;
+    size: A4 portrait;
     margin: 7mm;
+  }
+  body:has(.print-document) {
+    page: order-slip;
   }
   html,
   body,
@@ -673,6 +676,9 @@
     min-height: 0 !important;
     height: auto !important;
     width: 100% !important;
+    max-width: none !important;
+    animation: none !important;
+    overflow: visible !important;
     transform: none !important;
     background: white !important;
     border: 0 !important;
@@ -687,8 +693,13 @@
   .report-section:has(.print-document) > :not(.print-document) {
     display: none !important;
   }
-  body:has(.print-document) * {
-    visibility: hidden !important;
+  /* Remove non-document branches from layout, not just visibility. Hidden
+     dashboard/history content must never reserve space or add blank sheets. */
+  body:has(.print-document) > :not(.print-document):not(:has(.print-document)),
+  body:has(.print-document)
+    :has(.print-document)
+    > :not(.print-document):not(:has(.print-document)) {
+    display: none !important;
   }
   body:has(.print-document) .print-document,
   body:has(.print-document) .print-document * {
@@ -709,11 +720,11 @@
     line-height: 1.3;
     overflow: visible;
   }
-  /* Fill the usable A5 half-sheet for short orders; never fix/max-height long ones. */
+  /* A4 top half: 148.5 mm high, less 7 mm safe space above/below. Never clip long orders. */
   .print-document.document-short {
     display: flex;
     flex-direction: column;
-    min-height: 195mm;
+    min-height: 134mm;
   }
   .print-document.document-short > * {
     flex-shrink: 0;
@@ -746,10 +757,12 @@
   }
   .branded-document .document-details {
     gap: 3mm;
-    margin: 0 0 3mm;
+    margin: 0 0 2mm;
+    font-size: 9pt;
+    line-height: 1.2;
   }
   .branded-document .document-details section {
-    padding: 2.5mm;
+    padding: 2mm;
     overflow-wrap: anywhere;
   }
   .branded-document .document-details h3 {
@@ -765,27 +778,41 @@
   }
   .branded-document .document-items td,
   .branded-document .document-items th {
-    padding: 2mm;
+    padding: 1.5mm 2mm;
     font-size: 9pt;
+  }
+  .document-settlement {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 5mm;
+    margin: 1.5mm 0;
+    break-inside: avoid;
   }
   .branded-document .document-totals {
-    max-width: 110mm;
+    grid-column: 2;
+    grid-row: 1;
+    max-width: none;
     width: 100%;
-    margin: 3mm 0 3mm auto;
+    margin: 0;
+    font-size: 9pt;
   }
   .branded-document .document-totals > div {
-    padding: 1mm 2mm;
+    padding: 0.7mm 1.5mm;
+    gap: 2mm;
   }
   .branded-document .document-signatures {
+    grid-column: 1;
+    grid-row: 1;
     gap: 3mm;
-    margin: 3mm 0;
-    font-size: 9pt;
+    margin: 0;
+    font-size: 8pt;
   }
   .branded-document .document-signatures section {
     padding: 1.5mm;
   }
   .branded-document .document-signatures section > div {
-    min-height: 10mm;
+    min-height: 8mm;
   }
   .branded-document > footer {
     padding-top: 2mm;
@@ -796,8 +823,8 @@
     flex-basis: 30mm;
   }
   .document-qr {
-    width: 26mm;
-    height: 26mm;
+    width: 24mm;
+    height: 24mm;
   }
   .document-qr-block figcaption {
     font-size: 7pt;

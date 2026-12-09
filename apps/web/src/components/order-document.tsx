@@ -54,6 +54,7 @@ export function OrderDocument({
             alt="Electro Dougaz"
             width={84}
             height={56}
+            loading="eager"
             unoptimized
             onLoad={onLogoReady}
             onError={onLogoReady}
@@ -116,61 +117,63 @@ export function OrderDocument({
           ))}
         </tbody>
       </table>
-      <dl className="document-totals">
-        <div>
-          <dt>Sous-total articles</dt>
-          <dd>{formatMillimes(order.subtotalMillimes)} DT</dd>
-        </div>
-        <div>
-          <dt>Frais de livraison</dt>
-          <dd>{formatMillimes(order.deliveryMillimes)} DT</dd>
-        </div>
-        <div>
-          <dt>{carrierManaged ? 'Collecte (ancienne saisie locale)' : 'Déjà collecté'}</dt>
-          <dd>{formatMillimes(collected)} DT</dd>
-        </div>
-        {refunded > 0 && (
+      <div className="document-settlement">
+        <dl className="document-totals">
           <div>
-            <dt>Remboursé au client</dt>
-            <dd>{formatMillimes(refunded)} DT</dd>
+            <dt>Sous-total articles</dt>
+            <dd>{formatMillimes(order.subtotalMillimes)} DT</dd>
+          </div>
+          <div>
+            <dt>Frais de livraison</dt>
+            <dd>{formatMillimes(order.deliveryMillimes)} DT</dd>
+          </div>
+          <div>
+            <dt>{carrierManaged ? 'Collecte (ancienne saisie locale)' : 'Déjà collecté'}</dt>
+            <dd>{formatMillimes(collected)} DT</dd>
+          </div>
+          {refunded > 0 && (
+            <div>
+              <dt>Remboursé au client</dt>
+              <dd>{formatMillimes(refunded)} DT</dd>
+            </div>
+          )}
+          {carrierManaged ? (
+            <div className="document-balance">
+              <dt>Encaissement Boxly</dt>
+              <dd>À vérifier dans Boxly — non fourni par l’API</dd>
+            </div>
+          ) : canCollect ? (
+            <div className="document-balance">
+              <dt>Reste à collecter</dt>
+              <dd>{formatMillimes(Math.max(0, order.totalMillimes - collected))} DT</dd>
+            </div>
+          ) : (
+            <div>
+              <dt>Encaissement</dt>
+              <dd>
+                {['cancelled', 'returned'].includes(order.status)
+                  ? 'Ne pas encaisser'
+                  : 'Vérifier le paiement'}
+              </dd>
+            </div>
+          )}
+        </dl>
+        {kind !== 'summary' && (
+          <div className="document-signatures">
+            <section>
+              <strong>Remis par le livreur</strong>
+              <p>Nom et signature</p>
+              <div />
+            </section>
+            <section>
+              <strong>Réceptionné par le client</strong>
+              <p>Date : ____ / ____ / ______</p>
+              <p>Signature</p>
+              <div />
+            </section>
           </div>
         )}
-        {carrierManaged ? (
-          <div className="document-balance">
-            <dt>Encaissement Boxly</dt>
-            <dd>À vérifier dans Boxly — non fourni par l’API</dd>
-          </div>
-        ) : canCollect ? (
-          <div className="document-balance">
-            <dt>Reste à collecter</dt>
-            <dd>{formatMillimes(Math.max(0, order.totalMillimes - collected))} DT</dd>
-          </div>
-        ) : (
-          <div>
-            <dt>Encaissement</dt>
-            <dd>
-              {['cancelled', 'returned'].includes(order.status)
-                ? 'Ne pas encaisser'
-                : 'Vérifier le paiement'}
-            </dd>
-          </div>
-        )}
-      </dl>
-      {kind !== 'summary' && (
-        <div className="document-signatures">
-          <section>
-            <strong>Remis par le livreur</strong>
-            <p>Nom et signature</p>
-            <div />
-          </section>
-          <section>
-            <strong>Réceptionné par le client</strong>
-            <p>Date : ____ / ____ / ______</p>
-            <p>Signature</p>
-            <div />
-          </section>
-        </div>
-      )}
+      </div>
       <footer className="document-footer">
         <div>
           <strong>Merci pour votre confiance.</strong>
