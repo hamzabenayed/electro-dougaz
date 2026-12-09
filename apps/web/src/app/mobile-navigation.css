@@ -1,0 +1,62 @@
+:root {
+  --storefront-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --storefront-bottom-nav-height: calc(4.25rem + var(--storefront-safe-bottom));
+}
+
+/* Narrow layouts, plus touch-first tablets in landscape. Wide mouse/trackpad
+   layouts keep the existing desktop navigation. Never apply to print output. */
+@media screen and (max-width: 1024px),
+  screen and (max-width: 1366px) and (hover: none) and (pointer: coarse) {
+  body:has(.mobile-bottom-nav) {
+    padding-bottom: var(--storefront-bottom-nav-height);
+  }
+  html:has(.mobile-bottom-nav) {
+    scroll-padding-bottom: calc(var(--storefront-bottom-nav-height) + 1rem);
+  }
+  .mobile-bottom-nav {
+    position: fixed;
+    z-index: 50;
+    inset: auto 0 0;
+    height: var(--storefront-bottom-nav-height);
+    padding: 0.3rem max(0.6rem, env(safe-area-inset-right, 0px))
+      calc(0.3rem + var(--storefront-safe-bottom)) max(0.6rem, env(safe-area-inset-left, 0px));
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+  }
+  .mobile-bottom-nav a,
+  .mobile-bottom-nav button.mobile-cart {
+    position: relative;
+    min-width: 44px;
+    min-height: 44px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem;
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+  .mobile-bottom-nav a.active,
+  .mobile-bottom-nav button.mobile-cart.active {
+    color: var(--ink);
+    background: var(--blue-100);
+    border-radius: 0.5rem;
+  }
+  .mobile-bottom-nav :is(a, button):focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
+    border-radius: 0.4rem;
+  }
+  .mobile-cart b {
+    top: 0;
+    left: calc(50% + 0.4rem);
+  }
+  body:has(.mobile-bottom-nav) .mobile-buy-bar {
+    bottom: var(--storefront-bottom-nav-height);
+    padding-bottom: 0.75rem;
+  }
+}

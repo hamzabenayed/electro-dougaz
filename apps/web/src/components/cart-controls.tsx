@@ -71,7 +71,7 @@ export function CartSummaryButton({ className = '' }: Readonly<{ className?: str
   );
 }
 
-export function MobileCartButton() {
+export function MobileCartButton({ active = false }: Readonly<{ active?: boolean }>) {
   const { count, hydrated } = useCart();
   const { isOpen, openCart } = useCartDrawer();
   return (
@@ -81,7 +81,7 @@ export function MobileCartButton() {
       aria-haspopup="dialog"
       aria-expanded={isOpen}
       aria-controls="cart-drawer"
-      className="mobile-cart"
+      className={`mobile-cart${active ? ' active' : ''}`}
       aria-label={`Panier, ${count} article${count === 1 ? '' : 's'}`}
     >
       <span className="mobile-cart-icon">

@@ -1,5 +1,22 @@
 # Electro Dougaz
 
+## Persistent mobile storefront navigation
+
+The shared root layout renders one customer bottom navigation on every public
+route, including tracking, cart, checkout, product, catalogue and help pages.
+It is excluded from `/admin` routes and print output. The former Netlify badge
+offset and placeholder are removed: the bar docks at the bottom, with device
+safe-area padding inside it and matching page space so the footer stays reachable.
+The product purchase bar sits above the navigation; the cart remains a modal drawer.
+Categories always links to `/#categories`, including from another page.
+
+The bar is shown on layouts up to 1024 px and on touch-first (coarse pointer,
+no hover) tablets up to 1366 px in landscape. Wider mouse/trackpad layouts keep
+desktop navigation. Active destinations, 44 px minimum controls and theme tokens
+are shared. Tests cover route changes, checkout, drawer interaction, safe-area
+simulation, both themes, tablet layouts, desktop/admin exclusion and printing.
+Native browser keyboards and notches still need a physical-device check.
+
 ## Customer help pages and half-sheet documents
 
 Contact, delivery/payment, warranty, tracking and the three information pages share
@@ -1039,11 +1056,9 @@ brand and cart. The cart displays its icon/count rather than a wide total; its a
 label and drawer retain cart details. Only the delivery announcement is shown on phones,
 and search stays on its own row. Responsive tests check overlap, tap targets and cart opening.
 
-The homepage mobile tab bar reserves `--hosting-badge-space: 4rem` below its controls for
-Netlify's fixed branding badge, plus the device safe area. Matching page padding keeps the
-footer scrollable above both overlays. This deliberately also leaves space in local previews
-or browsers where the badge is dismissed. Set the variable to `0px` when the badge is disabled
-on the hosting plan. It does not hide, reposition or depend on Netlify's injected markup.
+The former homepage-only Netlify badge reservation has been removed following the VPS
+deployment. Customer pages now share the bottom navigation and native safe-area spacing
+described in "Persistent mobile storefront navigation" above. There is no hosting-logo gap.
 
 The homepage header and hero share a branded blue/red treatment, highlighted promotions navigation,
 layered decorative background, framed product spotlight and prominent savings/discount labels.

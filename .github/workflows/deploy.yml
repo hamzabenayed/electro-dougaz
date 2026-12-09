@@ -49,11 +49,11 @@ jobs:
           pnpm --filter @electro/api typecheck
           pnpm --filter @electro/api exec vitest run --maxWorkers=2
           pnpm --filter @electro/web exec vitest run --maxWorkers=2
-      - name: Build web and check printed documents in Chromium
+      - name: Build web and check navigation and printed documents in Chromium
         run: |
           pnpm --filter @electro/web build
           pnpm --filter @electro/web exec playwright install --with-deps chromium
-          pnpm --filter @electro/web exec playwright test e2e/admin-operations.spec.ts e2e/order-document-overflow.spec.ts
+          pnpm --filter @electro/web exec playwright test e2e/admin-operations.spec.ts e2e/order-document-overflow.spec.ts e2e/mobile-navigation.spec.ts
       - name: Build the exact images that will be tested and published
         run: |
           docker build --pull --target api --label org.opencontainers.image.revision="$GITHUB_SHA" --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY" -t "electro-dougaz-api:$GITHUB_SHA" .

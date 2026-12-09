@@ -884,29 +884,6 @@ button {
   }
 }
 @media (max-width: 760px) {
-  /* Netlify's fixed badge is outside our layout. Keep navigation above its footprint.
-     Set this to 0px when the hosting badge is disabled. */
-  .storefront-home {
-    --hosting-badge-space: 4rem;
-    padding-bottom: var(--hosting-badge-space);
-  }
-  .storefront-home .mobile-bottom-nav {
-    bottom: calc(var(--hosting-badge-space) + env(safe-area-inset-bottom));
-    min-height: 4.25rem;
-    padding-bottom: 0;
-  }
-  .storefront-home::after {
-    content: '';
-    position: fixed;
-    inset: auto 0 0;
-    height: calc(var(--hosting-badge-space) + env(safe-area-inset-bottom));
-    background: var(--surface);
-    pointer-events: none;
-    z-index: 49;
-  }
-  body {
-    padding-bottom: calc(4.4rem + env(safe-area-inset-bottom));
-  }
   .container {
     width: min(calc(100% - 1.25rem), var(--container));
   }
@@ -1136,38 +1113,6 @@ button {
     color: var(--blue-800);
     font-size: 0.82rem;
     font-weight: 800;
-  }
-  .mobile-bottom-nav {
-    position: fixed;
-    z-index: 50;
-    inset: auto 0 0;
-    min-height: calc(4.25rem + env(safe-area-inset-bottom));
-    padding: 0.35rem 0.6rem env(safe-area-inset-bottom);
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    border-top: 1px solid var(--line);
-    background: color-mix(in srgb, var(--surface) 94%, transparent);
-    backdrop-filter: blur(14px);
-  }
-  .mobile-bottom-nav a,
-  .mobile-bottom-nav button.mobile-cart {
-    position: relative;
-    min-height: 3.6rem;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.2rem;
-    color: var(--muted);
-    font-size: 0.63rem;
-    font-weight: 700;
-  }
-  .mobile-bottom-nav a.active {
-    color: var(--blue-700);
-  }
-  .mobile-cart b {
-    top: 0.1rem;
-    left: calc(50% + 0.4rem);
   }
 }
 @media (max-width: 390px) {

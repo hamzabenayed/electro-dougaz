@@ -2,7 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import logo from '../../../../public/logo/logo-enhanced.png';
-import { CartSummaryButton, MobileCartButton } from '../components/cart-controls';
+import { CartSummaryButton } from '../components/cart-controls';
 import { apiRequest, type ApiProduct, type ApiCategory } from '../lib/api';
 import { fromApiProduct } from '../lib/catalog';
 import { CatalogCard } from '../components/catalog-card';
@@ -367,21 +367,6 @@ export default async function HomePage() {
         </section>
       </main>
       <SiteFooter />
-      <nav className="mobile-bottom-nav" aria-label="Navigation mobile">
-        <Link className="active" href="/">
-          <Icon name="home" />
-          <span>Accueil</span>
-        </Link>
-        <Link href="#categories">
-          <Icon name="grid" />
-          <span>Catégories</span>
-        </Link>
-        <Link href="/suivi-commande">
-          <Icon name="truck" />
-          <span>Suivi</span>
-        </Link>
-        <MobileCartButton />
-      </nav>
     </div>
   );
 }
