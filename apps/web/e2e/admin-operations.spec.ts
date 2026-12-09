@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { expectHalfA4SlipBounds } from './support/print-layout';
 test.use({ actionTimeout: 15_000 });
 
 const category = {
@@ -289,10 +290,7 @@ for (const width of [320, 390, 768, 1440])
         // Match A4's full printable width with 7 mm margins at 96 dpi.
         await page.setViewportSize({ width: 741, height: 1100 });
         const document = page.locator('.print-document').first();
-        const bounds = await document.boundingBox();
-        expect(bounds!.width).toBeGreaterThanOrEqual(740);
-        expect(bounds!.height).toBeGreaterThanOrEqual(506);
-        expect(bounds!.height).toBeLessThan(509);
+        expectHalfA4SlipBounds(await document.boundingBox());
         const qr = document.getByRole('img', { name: 'QR code vers le site Electro Dougaz' });
         await expect(qr).toBeVisible();
         await qr.screenshot({ path: info.outputPath('printed-website-qr.png') });

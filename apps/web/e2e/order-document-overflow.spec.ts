@@ -1,4 +1,27 @@
 import { expect, test } from '@playwright/test';
+import { expectHalfA4SlipBounds } from './support/print-layout';
+
+test('half-A4 bounds accept observed Windows and Linux font metrics', () => {
+  for (const height of [(134 * 96) / 25.4, 521.28125]) {
+    expectHalfA4SlipBounds({ x: 0, y: 0, width: 741, height });
+  }
+});
+
+test('half-A4 bounds reject cut-line encroachment and misplaced or narrow slips', () => {
+  const valid = { x: 0, y: 0, width: 741, height: 521.28125 };
+  for (const invalid of [
+    { ...valid, height: 528 }, // Includes the page margin and the 2 mm cut clearance.
+    { ...valid, height: 600 },
+    { ...valid, height: 400 },
+    { ...valid, y: 20 },
+    { ...valid, x: 20 },
+    { ...valid, width: 500 },
+    { ...valid, width: 800 },
+    null
+  ]) {
+    expect(() => expectHalfA4SlipBounds(invalid)).toThrow();
+  }
+});
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`single order prints one full-width half-A4 slip ${colorScheme}`, async ({ page }, info) => {
@@ -74,15 +97,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
       expect(mediaBox).not.toBeNull();
       expect(Math.abs(Number(mediaBox![1]) - 595.28)).toBeLessThan(2);
       expect(Math.abs(Number(mediaBox![2]) - 841.89)).toBeLessThan(2);
-      // A4 minus two 7 mm margins; half-sheet minus its own safe margins.
+      // Full A4 printable width, with physical margin/cut-line checks shared by batch printing.
       await page.setViewportSize({ width: 741, height: 1100 });
       const document = page.locator('.print-document');
-      const bounds = await document.boundingBox();
-      expect(bounds!.x).toBeCloseTo(0, 0);
-      expect(bounds!.y).toBeCloseTo(0, 0);
-      expect(bounds!.width).toBeGreaterThanOrEqual(740);
-      expect(bounds!.height).toBeGreaterThanOrEqual(506);
-      expect(bounds!.height).toBeLessThanOrEqual(509);
+      expectHalfA4SlipBounds(await document.boundingBox());
       await expect(document).toContainText('Ne pas encaisser');
       await expect(
         document.getByRole('img', { name: 'QR code vers le site Electro Dougaz' })

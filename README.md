@@ -27,8 +27,14 @@ Physical printer margins and scanner readability still need a real-paper check.
 
 Coverage: `public-store-settings.test.tsx`, `website-qr-code.test.tsx`, existing
 order document tests and `e2e/help-center.spec.ts`, plus the short/long PDF checks.
-CI/CD setup remains pending; this UI change does not activate deployment or change
-the database, delivery pricing or Boxly configuration.
+The print regressions use physical A4 dimensions rather than an exact pixel height:
+the 7 mm top margin plus the rendered slip must end at least 2 mm above the
+148.5 mm cut line. This accommodates Windows/Linux font metrics while still
+rejecting overflow, narrow or displaced documents. Single-order and batch PDF
+page counts, A4 paper size and long-order checks remain enforced. Regression cases
+include the 521.28125 px Linux height and heights that violate the cut clearance.
+This test correction does not change the print layout, database, delivery pricing
+or Boxly configuration; the configured deployment workflow still requires tests to pass.
 
 ## Automatic VPS deployment
 
