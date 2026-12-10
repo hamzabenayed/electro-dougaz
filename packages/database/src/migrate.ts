@@ -1,51 +1,32 @@
-import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { config } from 'dotenv';
 import { Pool } from 'pg';
+import { runMigrations, MigrationError, type MigrationMode } from './migration-runner.js';
 
 config({ path: resolve(process.cwd(), '../../.env'), quiet: true });
-const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) {
-  throw new Error('DATABASE_URL is required');
-}
-
-const migrationsDirectory = resolve(
-  process.cwd(),
-  process.env.MIGRATIONS_DIR ?? '../../apps/shared/migrations'
-);
-const pool = new Pool({ connectionString: databaseUrl });
-
+const mode = process.env.MIGRATION_MODE ?? 'manual';
+if (!['manual', 'baseline', 'plan', 'auto'].includes(mode))
+  throw new Error('Invalid migration mode');
+if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required');
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  max: 1,
+  connectionTimeoutMillis: 10000
+});
 try {
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS schema_migrations (
-      filename text PRIMARY KEY,
-      applied_at timestamptz NOT NULL DEFAULT now()
-    )
-  `);
-
-  const files = (await readdir(migrationsDirectory)).filter((file) => file.endsWith('.sql')).sort();
-
-  for (const filename of files) {
-    const applied = await pool.query<{ exists: boolean }>(
-      'SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE filename = $1) AS exists',
-      [filename]
-    );
-    if (applied.rows[0]?.exists) continue;
-
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      await client.query(await readFile(resolve(migrationsDirectory, filename), 'utf8'));
-      await client.query('INSERT INTO schema_migrations(filename) VALUES ($1)', [filename]);
-      await client.query('COMMIT');
-      process.stdout.write(`Applied ${filename}\n`);
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
-    }
-  }
+  const result = await runMigrations(
+    pool,
+    resolve(process.cwd(), process.env.MIGRATIONS_DIR ?? '../../apps/shared/migrations'),
+    mode as MigrationMode,
+    process.env.MIGRATION_PLAN_SHA256
+  );
+  process.stdout.write(`${mode} ${result.pending} ${result.fingerprint}\n`);
+} catch (error) {
+  // Never print raw database/connection errors, SQL or row values.
+  process.stderr.write(
+    `${error instanceof MigrationError ? error.message : 'Migration operation failed'}\n`
+  );
+  process.exitCode = 1;
 } finally {
   await pool.end();
 }

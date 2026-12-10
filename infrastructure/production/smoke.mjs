@@ -50,6 +50,42 @@ try {
   compose(['up', '-d', '--wait', 'postgres']);
   compose(['run', '--rm', '-T', 'migrate']);
   compose(['run', '--rm', '-T', 'migrate']); // Repeat migrations must be safe.
+  const plan = compose(['run', '--rm', '--no-deps', '-T', '-e', 'MIGRATION_MODE=plan', 'migrate'], {
+    quiet: true
+  });
+  assert.match(plan, /^plan 0 [a-f0-9]{64}$/);
+  compose([
+    'run',
+    '--rm',
+    '--no-deps',
+    '-T',
+    '-e',
+    'MIGRATION_MODE=auto',
+    '-e',
+    `MIGRATION_PLAN_SHA256=${plan.split(' ')[2]}`,
+    'migrate'
+  ]);
+  // Exercise the actual PostgreSQL image's archive format and a full restore in
+  // this disposable project only. Never restore over the production database.
+  compose([
+    'exec',
+    '-T',
+    'postgres',
+    'sh',
+    '-eu',
+    '-c',
+    `
+    psql -X -U postgres -d electro_dougaz -v ON_ERROR_STOP=1 -c "CREATE TABLE backup_probe(value text); INSERT INTO backup_probe VALUES('synthetic');"
+    pg_dump -U postgres -d electro_dougaz --format=custom --file=/tmp/smoke-backup.dump
+    pg_restore --file=/dev/null /tmp/smoke-backup.dump
+    createdb -U postgres electro_smoke_restore
+    pg_restore --exit-on-error -U postgres -d electro_smoke_restore /tmp/smoke-backup.dump
+    test "$(psql -X -U postgres -d electro_smoke_restore -Atc 'SELECT value FROM backup_probe')" = synthetic
+    dropdb -U postgres electro_smoke_restore
+    psql -X -U postgres -d electro_dougaz -v ON_ERROR_STOP=1 -c 'DROP TABLE backup_probe'
+    rm /tmp/smoke-backup.dump
+  `
+  ]);
   compose(['up', '-d', '--no-build', '--wait', 'api', 'web', 'nginx']);
   compose(['exec', '-T', 'nginx', 'nginx', '-t']);
   compose([
@@ -105,6 +141,7 @@ try {
       assert.equal(rows[0].rolcreatedb, false);
       assert.equal(rows[0].rolcreaterole, false);
       await assert.rejects(pool.query('CREATE TABLE public.forbidden_smoke_test(id int)'), { code: '42501' });
+      await assert.rejects(pool.query('UPDATE schema_migrations SET checksum=checksum'), { code: '42501' });
       for (const table of ['products', 'orders', 'admin_users']) {
         const result = await pool.query('SELECT count(*)::int AS count FROM ' + table);
         assert.equal(result.rows[0].count, 0, 'Fresh database must contain no demo data');

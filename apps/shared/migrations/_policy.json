@@ -1,0 +1,7 @@
+{
+  "20261210010000_product_deletion_history.sql": {
+    "sha256": "8acaabee39a439fea2ff53e198d1061c21e5043df4464fe7a34c51312005141b",
+    "backwardCompatible": true,
+    "review": "Preserves existing rows, columns and balances; adds nullable deletion snapshots and order indexes. Old application writes remain valid. The prior app can run on this schema, but its stock history view omits detached deleted-product movements after a new-app deletion: prefer a forward fix once that feature has been used. PostgreSQL upgrade, deletion, rollback and order tests cover this migration. No transaction-control statements or non-transactional DDL."
+  }
+}

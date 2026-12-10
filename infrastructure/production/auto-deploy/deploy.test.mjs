@@ -30,11 +30,16 @@ function harness(mode = '', args = request, seed = {}) {
       .replace('APP_DIR=/home/ubuntu/electro-dougaz', `APP_DIR='${posix(join(root, 'app'))}'`)
       .replace('STATE_DIR=/var/lib/electro-deploy', `STATE_DIR='${posix(join(root, 'state'))}'`)
       .replace('CONFIG_DIR=/etc/electro-deploy', `CONFIG_DIR='${posix(join(root, 'config'))}'`)
+      .replace('/usr/local/libexec/electro-backup', posix(join(root, 'bin/backup')))
       .replace('[[ $EUID == 0 ]]', '[[ 0 == 0 ]]');
     file('deploy.sh', script);
     file('bin/sudo', '#!/usr/bin/env bash\nprintf "%s\\n" "$MOCK_CONTRACT"\n');
     file('bin/sleep', '#!/usr/bin/env bash\nexit 0\n');
     file('bin/install', '#!/usr/bin/env bash\nexit 0\n');
+    file(
+      'bin/backup',
+      '#!/usr/bin/env bash\necho backup >> "$MOCK_ROOT/calls"\n[[ $MOCK_MODE != backup-fail ]]\n'
+    );
     file(
       'bin/cp',
       `#!/usr/bin/env bash
@@ -55,11 +60,19 @@ if [[ $MOCK_MODE == public && -f $MOCK_ROOT/activated ]]; then printf 503; else 
 printf '%s\\n' "$*" >> "$MOCK_ROOT/calls"
 case "$1" in
   compose)
+    if [[ "$*" == *MIGRATION_MODE=plan* ]]; then
+      [[ $MOCK_MODE != plan-fail ]] || exit 1
+      if [[ $MOCK_MODE == plan-invalid ]]; then echo invalid; exit 0; fi
+      count=0
+      if [[ $MOCK_MODE == migration* || $MOCK_MODE == backup-fail ]]; then count=1; fi
+      printf 'plan %s %s\\n' "$count" "$MOCK_CONTRACT"
+    fi
+    if [[ "$*" == *MIGRATION_MODE=auto* && $MOCK_MODE == migration-fail ]]; then exit 1; fi
     if [[ "$*" == *'ps -q'* ]]; then echo 'container-test'; fi
     if [[ "$*" == *'up -d'* ]]; then
       if [[ "$*" == *candidate-* ]]; then
         touch "$MOCK_ROOT/activated"
-        [[ $MOCK_MODE != activate && $MOCK_MODE != rollback ]] || exit 1
+        [[ $MOCK_MODE != activate && $MOCK_MODE != rollback && $MOCK_MODE != migration-activate ]] || exit 1
       else
         [[ $MOCK_MODE != rollback ]] || exit 1
         rm -f "$MOCK_ROOT/activated"
@@ -108,14 +121,14 @@ exit 0
 }
 
 test('deployment shell files parse and use LF line endings', () => {
-  for (const name of ['deploy.sh', 'ssh-command.sh', 'contract.sh']) {
+  for (const name of ['deploy.sh', 'ssh-command.sh', 'contract.sh', 'backup.sh', 'install.sh']) {
     assert.ok(!read(`./${name}`).includes('\r'));
     const result = spawnSync(bash, ['-n'], { input: read(`./${name}`), encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);
   }
 });
 
-test('compatibility fingerprint tracks migration contents and names, not application code', () => {
+test('infrastructure fingerprint excludes normal migrations but pins ledger and engine', () => {
   const root = mkdtempSync(join(tmpdir(), 'electro-contract-test-'));
   try {
     mkdirSync(join(root, 'apps/shared/migrations'), { recursive: true });
@@ -126,6 +139,7 @@ test('compatibility fingerprint tracks migration contents and names, not applica
     git('init', '--quiet');
     const migration = join(root, 'apps/shared/migrations/one.sql');
     writeFileSync(migration, 'SELECT 1;\n');
+    writeFileSync(join(root, 'apps/shared/migrations/_ledger.sql'), 'SELECT 1;\n');
     writeFileSync(join(root, 'app.ts'), 'export const app = 1;\n');
     git('add', '.');
     const hash = () => {
@@ -145,10 +159,12 @@ test('compatibility fingerprint tracks migration contents and names, not applica
     writeFileSync(join(root, 'app.ts'), 'export const app = 2;\n');
     assert.equal(hash(), initial);
     writeFileSync(migration, 'SELECT 2;\n');
-    assert.notEqual(hash(), initial);
+    assert.equal(hash(), initial);
     writeFileSync(migration, 'SELECT 1;\n');
     writeFileSync(join(root, 'apps/shared/migrations/two.sql'), 'SELECT 1;\n');
     git('add', '.');
+    assert.equal(hash(), initial);
+    writeFileSync(join(root, 'apps/shared/migrations/_ledger.sql'), 'SELECT 2;\n');
     assert.notEqual(hash(), initial);
   } finally {
     assert.ok(resolve(root).startsWith(resolve(tmpdir())));
@@ -163,7 +179,9 @@ test('successful deployment uses digests, preserves rollback images and records 
   assert.match(result.current, /ghcr.io\/hamzabenayed\/electro-dougaz\/api@sha256:/);
   assert.match(result.previous, /electro-dougaz-api:rollback-/);
   assert.match(result.calls, /--no-deps --no-build --pull never --wait/);
-  assert.doesNotMatch(result.calls, /(?:^|\s)(build|migrate|down|prune|postgres)(?:\s|$)/m);
+  assert.doesNotMatch(result.calls, /(?:^|\s)(build|down|prune|postgres)(?:\s|$)/m);
+  assert.match(result.calls, /MIGRATION_MODE=plan/);
+  assert.doesNotMatch(result.calls, /MIGRATION_MODE=auto|^backup$/m);
   assert.equal(result.progress, null);
 });
 
@@ -180,7 +198,7 @@ test('invalid deployment input is rejected before Docker operations', () => {
   }
 });
 
-test('unapproved migrations/infrastructure and dirty local configuration cannot deploy', () => {
+test('unapproved infrastructure and dirty local configuration cannot deploy', () => {
   for (const result of [
     harness('', [revision, digest, digest, 'd'.repeat(64)]),
     harness('dirty')
@@ -188,6 +206,38 @@ test('unapproved migrations/infrastructure and dirty local configuration cannot 
     assert.notEqual(result.status, 0);
     assert.equal(result.calls, '');
   }
+});
+
+test('reviewed pending migrations run only after backup, before application activation', () => {
+  const result = harness('migration');
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(result.calls.indexOf('MIGRATION_MODE=plan') < result.calls.indexOf('\nbackup\n'));
+  assert.ok(result.calls.indexOf('\nbackup\n') < result.calls.indexOf('MIGRATION_MODE=auto'));
+  assert.ok(result.calls.indexOf('MIGRATION_MODE=auto') < result.calls.indexOf('up -d'));
+  assert.match(result.calls, /-f .*migrate-.*json run --rm --no-deps -T/);
+  assert.equal(result.progress, null);
+});
+test('failed/invalid plans and failed backups never apply SQL or replace containers', () => {
+  for (const mode of ['plan-fail', 'plan-invalid', 'backup-fail']) {
+    const result = harness(mode);
+    assert.notEqual(result.status, 0);
+    assert.doesNotMatch(result.calls, /MIGRATION_MODE=auto|up -d/);
+    assert.equal(result.failed, null);
+  }
+});
+test('uncertain migration failures block retries without restoring the database', () => {
+  const result = harness('migration-fail');
+  assert.notEqual(result.status, 0);
+  assert.ok(result.progress);
+  assert.match(result.failed, /Database was NOT restored/);
+  assert.doesNotMatch(result.calls, /up -d|pg_restore/);
+});
+test('activation failure after migration restores app images but requires schema review', () => {
+  const result = harness('migration-activate');
+  assert.notEqual(result.status, 0);
+  assert.match(result.failed, /Database was NOT restored/);
+  assert.ok(result.progress);
+  assert.equal((result.calls.match(/up -d/g) ?? []).length, 2);
 });
 
 test('locks and interrupted or failed deployments require operator review', () => {
@@ -265,9 +315,195 @@ test('workflow gates deployment behind tests, smoke checks and explicit activati
   assert.match(workflow, /vars.AUTO_DEPLOY_ENABLED == 'true'/);
   assert.match(workflow, /needs: build/);
   assert.match(workflow, /pnpm test:deployment:smoke/);
+  assert.match(workflow, /TEST_MIGRATION_DATABASE_URL/);
+  assert.match(workflow, /pnpm --filter @electro\/database test/);
   assert.ok(workflow.indexOf('pnpm test:deployment:smoke') < workflow.indexOf('docker push'));
   assert.match(workflow, /StrictHostKeyChecking=yes/);
   assert.match(workflow, /persist-credentials: false/);
   assert.doesNotMatch(workflow, /pull_request_target|StrictHostKeyChecking=no|ssh-keyscan/);
   for (const action of workflow.matchAll(/uses: (\S+)/g)) assert.match(action[1], /@[a-f0-9]{40}$/);
+});
+
+function backupHarness(mode) {
+  const root = mkdtempSync(join(tmpdir(), 'electro-backup-test-'));
+  try {
+    for (const dir of ['app', 'bin', 'backups']) mkdirSync(join(root, dir));
+    const file = (name, content) => writeFileSync(join(root, name), content, { mode: 0o700 });
+    file(
+      'backup.sh',
+      read('./backup.sh')
+        .replace('export PATH=/usr/sbin:/usr/bin:/sbin:/bin', 'export PATH="$MOCK_BIN:$PATH"')
+        .replace('APP_DIR=/home/ubuntu/electro-dougaz', `APP_DIR='${posix(join(root, 'app'))}'`)
+        .replace(
+          'BACKUP_DIR=/var/lib/electro-deploy/backups',
+          `BACKUP_DIR='${posix(join(root, 'backups'))}'`
+        )
+        .replace('$EUID == 0', '0 == 0')
+    );
+    file('bin/install', '#!/usr/bin/env bash\nexit 0\n');
+    file('bin/timeout', '#!/usr/bin/env bash\nshift\nexec "$@"\n');
+    file(
+      'bin/df',
+      '#!/usr/bin/env bash\necho "Filesystem 1024-blocks Used Available Capacity Mounted"\nif [[ $MOCK_MODE == space ]]; then echo "disk 999 998 1 99% /"; else echo "disk 999999999 1 999999998 1% /"; fi\n'
+    );
+    file(
+      'bin/docker',
+      `#!/usr/bin/env bash
+echo "$*" >> "$MOCK_ROOT/calls"
+if [[ "$*" == *pg_database_size* ]]; then echo 4096; exit 0; fi
+if [[ "$*" == *pg_dump* ]]; then
+  [[ $MOCK_MODE != dump ]] || exit 1
+  [[ $MOCK_MODE != empty ]] || exit 0
+  printf 'synthetic-archive'; exit 0
+fi
+if [[ "$*" == *pg_restore* ]]; then
+  [[ $MOCK_MODE != corrupt ]] || exit 1
+  cat >/dev/null
+fi
+`
+    );
+    const result = spawnSync(bash, [posix(join(root, 'backup.sh')), 'test-backup'], {
+      encoding: 'utf8',
+      timeout: 15000,
+      env: {
+        ...process.env,
+        MOCK_BIN: posix(join(root, 'bin')),
+        MOCK_ROOT: posix(root),
+        MOCK_MODE: mode
+      }
+    });
+    if (result.error) throw result.error;
+    return {
+      ...result,
+      archive: existsSync(join(root, 'backups/test-backup.dump')),
+      checksum: existsSync(join(root, 'backups/test-backup.dump.sha256')),
+      calls: readFileSync(join(root, 'calls'), 'utf8')
+    };
+  } finally {
+    assert.ok(resolve(root).startsWith(resolve(tmpdir())) && root.includes('electro-backup-test-'));
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+test('backups require disk headroom, a nonempty dump and successful full archive decoding', () => {
+  const success = backupHarness('');
+  assert.equal(success.status, 0, success.stderr);
+  assert.ok(success.archive && success.checksum);
+  assert.match(success.calls, /pg_restore --file=\/dev\/null/);
+  assert.doesNotMatch(success.calls, /pg_restore.*(?:--dbname|-d )/);
+  for (const mode of ['space', 'dump', 'empty', 'corrupt']) {
+    const failure = backupHarness(mode);
+    assert.notEqual(failure.status, 0);
+    assert.equal(failure.archive, false);
+    assert.equal(failure.checksum, false);
+  }
+});
+
+function installHarness(mode = '') {
+  const root = mkdtempSync(join(tmpdir(), 'electro-install-test-'));
+  try {
+    for (const dir of [
+      'app/infrastructure/production/auto-deploy',
+      'bin',
+      'state',
+      'config',
+      'libexec',
+      'sbin'
+    ])
+      mkdirSync(join(root, dir), { recursive: true });
+    const file = (name, content) => writeFileSync(join(root, name), content, { mode: 0o700 });
+    let script = read('./install.sh')
+      .replace('export PATH=/usr/sbin:/usr/bin:/sbin:/bin', 'export PATH="$MOCK_BIN:$PATH"')
+      .replace('APP_DIR=/home/ubuntu/electro-dougaz', `APP_DIR='${posix(join(root, 'app'))}'`)
+      .replace('STATE_DIR=/var/lib/electro-deploy', `STATE_DIR='${posix(join(root, 'state'))}'`)
+      .replace('CONFIG_DIR=/etc/electro-deploy', `CONFIG_DIR='${posix(join(root, 'config'))}'`)
+      .replaceAll('/usr/local/libexec', posix(join(root, 'libexec')))
+      .replace('/usr/local/sbin/electro-deploy', posix(join(root, 'sbin/electro-deploy')))
+      .replace('$EUID == 0', '0 == 0');
+    file('install.sh', script);
+    for (const name of ['deploy.sh', 'ssh-command.sh'])
+      file(`app/infrastructure/production/auto-deploy/${name}`, '#!/usr/bin/env bash\nexit 0\n');
+    file(
+      'app/infrastructure/production/auto-deploy/contract.sh',
+      '#!/usr/bin/env bash\necho "$MOCK_CONTRACT"\n'
+    );
+    file(
+      'app/infrastructure/production/auto-deploy/backup.sh',
+      '#!/usr/bin/env bash\necho backup >> "$MOCK_ROOT/calls"\n[[ $MOCK_MODE != backup ]]\n'
+    );
+    file('bin/flock', '#!/usr/bin/env bash\n[[ $MOCK_MODE != lock ]]\n');
+    file(
+      'bin/install',
+      '#!/usr/bin/env bash\nif [[ $1 == -d ]]; then exit 0; fi\n[[ $MOCK_MODE != install ]] || exit 1\nexec /usr/bin/cp "${@: -2:1}" "${@: -1}"\n'
+    );
+    file(
+      'bin/sudo',
+      `#!/usr/bin/env bash
+if [[ "$*" == *'git status'* ]]; then [[ $MOCK_MODE != dirty ]] || echo dirty; exit 0; fi
+if [[ "$*" == *'git rev-parse'* ]]; then echo "$MOCK_REVISION"; exit 0; fi
+shift 2
+exec "$@"
+`
+    );
+    file(
+      'bin/docker',
+      `#!/usr/bin/env bash
+echo "$*" >> "$MOCK_ROOT/calls"
+if [[ "$*" == *'ps -q'* ]]; then echo container; fi
+if [[ "$*" == *Health.Status* ]]; then echo healthy; fi
+if [[ "$*" == *RepoDigests* ]]; then echo 'ghcr.io/hamzabenayed/electro-dougaz/api@${digest}'; fi
+if [[ "$*" == *org.opencontainers.image.revision* ]]; then echo "$MOCK_REVISION"; fi
+if [[ "$*" == *MIGRATION_MODE=baseline* && $MOCK_MODE == baseline ]]; then exit 1; fi
+if [[ "$*" == *MIGRATION_MODE=plan* ]]; then
+  [[ $MOCK_MODE != plan ]] || exit 1
+  echo "plan 1 $MOCK_CONTRACT"
+fi
+`
+    );
+    const result = spawnSync(bash, [posix(join(root, 'install.sh'))], {
+      encoding: 'utf8',
+      timeout: 15000,
+      env: {
+        ...process.env,
+        MOCK_BIN: posix(join(root, 'bin')),
+        MOCK_ROOT: posix(root),
+        MOCK_MODE: mode,
+        MOCK_REVISION: revision,
+        MOCK_CONTRACT: contract
+      }
+    });
+    if (result.error) throw result.error;
+    return {
+      ...result,
+      approved: existsSync(join(root, 'config/contract.sha256')),
+      failed: existsSync(join(root, 'state/FAILED')),
+      progress: existsSync(join(root, 'state/IN_PROGRESS')),
+      calls: existsSync(join(root, 'calls')) ? readFileSync(join(root, 'calls'), 'utf8') : ''
+    };
+  } finally {
+    assert.ok(
+      resolve(root).startsWith(resolve(tmpdir())) && root.includes('electro-install-test-')
+    );
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+test('installer backs up, baselines legacy history, validates plan, then approves infrastructure', () => {
+  const result = installHarness();
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(result.approved);
+  assert.equal(result.progress, false);
+  assert.equal(result.failed, false);
+  assert.ok(result.calls.indexOf('\nbackup\n') < result.calls.indexOf('MIGRATION_MODE=baseline'));
+  assert.ok(
+    result.calls.indexOf('MIGRATION_MODE=baseline') < result.calls.indexOf('MIGRATION_MODE=plan')
+  );
+  assert.doesNotMatch(result.calls, /up -d|MIGRATION_MODE=auto/);
+});
+test('installer failures cannot approve infrastructure or switch running services', () => {
+  for (const mode of ['dirty', 'lock', 'backup', 'baseline', 'plan', 'install']) {
+    const result = installHarness(mode);
+    assert.notEqual(result.status, 0, mode);
+    assert.equal(result.approved, false);
+    assert.doesNotMatch(result.calls, /up -d|MIGRATION_MODE=auto/);
+    if (['baseline', 'plan', 'install'].includes(mode)) assert.ok(result.failed && result.progress);
+  }
 });

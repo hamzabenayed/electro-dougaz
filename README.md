@@ -96,13 +96,16 @@ API/web images on GitHub, publishes them to GHCR, and deploys immutable digests
 through a restricted VPS SSH account. Deployment is **disabled until configured**
 with `AUTO_DEPLOY_ENABLED=true` and the three deployment secrets. Production
 `.env.production` and Boxly credentials remain on the VPS. Failed activation
-attempts restore previous images; migrations/infrastructure changes require manual
-approval and are never applied automatically. There may be brief restart downtime.
+attempts restore previous images. After the one-time migration-automation upgrade,
+reviewed backward-compatible migrations run automatically after a validated local
+database backup; unreviewed SQL and infrastructure/engine changes remain manual.
+Database backups are never automatically restored. There may be brief restart downtime.
 
 Follow the [one-time setup and recovery runbook](infrastructure/production/auto-deploy/README.md).
 After enabling automation, use its recorded image overrides for manual operations,
-not the old local-image update commands. No database or application-env changes are
-required for this feature. `pnpm test:deployment` includes deployment failure-path tests.
+not the old local-image update commands. The upgrade baselines migration checksums;
+no application-env changes or new GitHub secrets are required. `pnpm test:deployment`
+includes installer, backup and deployment failure-path tests.
 
 ## Compact order documents and warranty information
 
@@ -1175,7 +1178,7 @@ Opt-in backend integration: confirming a COD order atomically queues one Boxly s
 
 Deployment order:
 
-1. Back up the database and run `pnpm db:migrate` against the intended database **before deploying this API**. Required migrations: `apps/shared/migrations/20261201010000_boxly_shipments.sql`, `20261201020000_boxly_operations.sql`, `20261201030000_boxly_tracking.sql`, and `20261201040000_boxly_traceability.sql`. Pushing/deploying does not run migrations automatically. Do not run migrations concurrently.
+1. For initial/manual setup, back up the database and run `pnpm db:migrate` against the intended database **before deploying this API**. Required migrations: `apps/shared/migrations/20261201010000_boxly_shipments.sql`, `20261201020000_boxly_operations.sql`, `20261201030000_boxly_tracking.sql`, and `20261201040000_boxly_traceability.sql`. Once the reviewed-migration automation upgrade is installed, approved future migrations run automatically; these historical migrations still require the normal initial setup. Do not run migrations concurrently.
 2. Deploy the API and frontend with `BOXLY_ENABLED=false`.
 3. Confirm with Boxly that COD uses TND and whether the customer delivery charge belongs in COD. Set backend-only `BOXLY_COD_MODE=order_total` (includes delivery) or `subtotal` (excludes delivery). No implicit default.
 4. Add `BOXLY_API_KEY` through the API host's secret environment settings, then set `BOXLY_ENABLED=true` and restart. Never use a `NEXT_PUBLIC_` variable, commit credentials, or paste keys into chat.
@@ -1319,13 +1322,27 @@ content-addressed image files are retained (they may be shared); removed media U
 no longer resolve. This is permanent catalog removal, not erasure of historical evidence
 or backups, and does not provide an undo button.
 
-**Deployment:** apply the additive centralized migration
-`apps/shared/migrations/20261210010000_product_deletion_history.sql` before deploying
-the API and web changes. It retains existing ledger rows and adds nullable deletion
-snapshots plus order-reference indexes; no environment variables are added. The
-automatic deployment compatibility gate will change. Follow the manual migration
-approval procedure in `infrastructure/production/auto-deploy/README.md` before approving
-the new fingerprint. Do not simply bypass the gate or reset the database.
+**Deployment:** the additive centralized migration
+`apps/shared/migrations/20261210010000_product_deletion_history.sql` must run before
+the API/web update. After the one-time migration-automation installer is installed,
+the workflow backs up the database and applies it automatically if pending. Existing
+ledger rows remain; nullable deletion snapshots and order-reference indexes are added.
+No environment variables are added. Old app images remain runnable, but their stock
+history view cannot display detached deleted-product movements; once deletion is used,
+prefer a forward fix. See the migration review in `_policy.json`.
+
+Automatic migration deployment now separates **infrastructure approval** from
+**reviewed SQL migrations**. Checksums protect applied history; a database lock prevents
+parallel runners; the exact candidate API image executes a transactional pending batch
+after a validated, root-only local backup. Unreviewed migrations, altered history,
+failed backups and infrastructure changes stop deployment. Database snapshots are
+never auto-restored over newer orders. On-VPS backups do not protect against VPS loss;
+off-server backup storage is still a separate operational requirement. The one-time
+upgrade and exact VPS commands are documented in
+[the deployment runbook](infrastructure/production/auto-deploy/README.md#upgrade-an-already-working-vps-one-time).
+After setup, ordinary reviewed compatible migrations need only a push; destructive or
+incompatible changes remain manual. No new GitHub secrets or production `.env` values
+are needed. The existing dedicated SSH key and limited sudo rule remain unchanged.
 
 All-products, category and promotion catalog pages now default to **Prix croissant**.
 Explicit newest/descending choices and pagination are preserved. Prices are sorted

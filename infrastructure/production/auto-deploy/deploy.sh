@@ -23,7 +23,7 @@ flock -n 9 || die 'Another deployment is running. Retry after it finishes.'
 [[ ! -e $STATE_DIR/FAILED ]] || die 'Previous deployment needs operator review; see FAILED in the state directory.'
 [[ ! -e $STATE_DIR/IN_PROGRESS ]] || die 'An interrupted deployment needs operator review before retrying.'
 [[ -f $CONFIG_DIR/contract.sha256 ]] || die 'Initial compatibility approval is missing.'
-[[ $(<"$CONFIG_DIR/contract.sha256") == "$contract" ]] || die 'Migration or infrastructure changed: manual review required before deployment.'
+[[ $(<"$CONFIG_DIR/contract.sha256") == "$contract" ]] || die 'Infrastructure or migration engine changed: manual review required before deployment.'
 actual_contract=$(sudo -u ubuntu /bin/bash /usr/local/libexec/electro-contract)
 [[ $actual_contract == "$contract" ]] || die 'Local deployment files differ from the approved version.'
 [[ -f .env.production ]] || die 'Production environment file is missing.'
@@ -52,7 +52,7 @@ done
 write_override() {
   printf '{"services":{"api":{"image":"%s"},"web":{"image":"%s"}}}\n' "$2" "$3" > "$1"
 }
-attempt=$(date -u +%Y%m%dT%H%M%SZ)-$$
+attempt=$(date -u +%Y%m%dT%H%M%SZ | tr '[:upper:]' '[:lower:]')-$$
 backup="$STATE_DIR/rollback-$attempt.json"
 candidate="$STATE_DIR/candidate-$attempt.json"
 for service in api web; do
@@ -60,6 +60,13 @@ for service in api web; do
 done
 write_override "$backup" "electro-dougaz-api:rollback-$attempt" "electro-dougaz-web:rollback-$attempt"
 write_override "$candidate" "$REGISTRY/api@$api_digest" "$REGISTRY/web@$web_digest"
+# The migration service MUST use the candidate digest, never the stale :local image.
+migration_override="$STATE_DIR/migrate-$attempt.json"
+printf '{"services":{"migrate":{"image":"%s"}}}\n' "$REGISTRY/api@$api_digest" > "$migration_override"
+migrate=("${compose[@]}" -f "$migration_override" run --rm --no-deps -T)
+migration_plan=$("${migrate[@]}" -e MIGRATION_MODE=plan migrate)
+[[ $migration_plan =~ ^plan\ ([0-9]+)\ ([a-f0-9]{64})$ ]] || die 'Invalid migration plan output.'
+pending=${BASH_REMATCH[1]} plan_hash=${BASH_REMATCH[2]}
 
 check_public() {
   local path status try
@@ -78,6 +85,7 @@ check_public || die 'Public website or API is unhealthy before deployment.'
 
 switching=0
 publishing=0
+migration_started=0
 recover() {
   local code=$1
   trap - ERR INT TERM HUP
@@ -87,7 +95,7 @@ recover() {
     "${compose[@]}" -f "$backup" up -d --no-deps --no-build --pull never --wait --wait-timeout 180 api web
     restored=$?
     if [[ $restored == 0 ]] && check_public; then
-      if [[ $publishing == 1 ]]; then
+      if [[ $publishing == 1 || $migration_started == 1 ]]; then
         printf 'Images restored for %s, but release metadata needs reconciliation. Backup: %s\n' "$revision" "$backup" > "$STATE_DIR/FAILED"
       else
         rm -f "$STATE_DIR/IN_PROGRESS"
@@ -98,16 +106,25 @@ recover() {
       echo 'URGENT: automatic recovery failed. Inspect the VPS; further deployments are blocked.' >&2
     fi
   fi
+  if [[ $migration_started == 1 ]]; then
+    printf 'Migration release %s needs review. Database was NOT restored. Inspect backups/%s.dump and container/ledger state before retrying.\n' "$revision" "$attempt" > "$STATE_DIR/FAILED"
+  fi
   exit "$code"
 }
 trap 'recover $?' ERR
 trap 'recover 130' INT
 trap 'recover 143' TERM HUP
+if [[ $pending != 0 ]]; then
+  /usr/local/libexec/electro-backup "$attempt"
+  printf '%s\nmigration\n%s\n' "$revision" "$backup" > "$STATE_DIR/IN_PROGRESS"
+  migration_started=1
+  "${migrate[@]}" -e MIGRATION_MODE=auto -e "MIGRATION_PLAN_SHA256=$plan_hash" migrate
+fi
 switching=1
 printf '%s\n%s\n' "$revision" "$backup" > "$STATE_DIR/IN_PROGRESS"
 "${compose[@]}" -f "$candidate" up -d --no-deps --no-build --pull never --wait --wait-timeout 180 api web
 check_public
-# Promote state only after container and external checks pass. No database writes/migrations.
+# Promote state only after migrations, container and external checks pass.
 publishing=1
 cp "$backup" "$STATE_DIR/previous.json"
 cp "$candidate" "$STATE_DIR/current.json.tmp"

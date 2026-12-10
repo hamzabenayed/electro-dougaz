@@ -18,6 +18,16 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    services:
+      migration-db:
+        image: postgres:18-bookworm
+        env:
+          POSTGRES_PASSWORD: synthetic-ci-migration-only
+          POSTGRES_DB: migration_tests
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d migration_tests"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     permissions:
       contents: read
       packages: write
@@ -40,10 +50,17 @@ jobs:
           npm install --global pnpm@10.18.1
           pnpm install --frozen-lockfile
       - name: Validate deployment scripts and application
+        env:
+          TEST_MIGRATION_DATABASE_URL: postgresql://postgres:synthetic-ci-migration-only@127.0.0.1:5432/migration_tests
+          TEST_PERFORMANCE_DATABASE_URL: postgresql://postgres:synthetic-ci-migration-only@127.0.0.1:5432/migration_tests
+          TEST_BOXLY_DATABASE_URL: postgresql://postgres:synthetic-ci-migration-only@127.0.0.1:5432/migration_tests
         run: |
           for script in infrastructure/production/auto-deploy/*.sh; do bash -n "$script"; done
           shellcheck infrastructure/production/auto-deploy/*.sh
           pnpm test:deployment
+          pnpm --filter @electro/database lint
+          pnpm --filter @electro/database typecheck
+          pnpm --filter @electro/database test
           pnpm --filter @electro/api lint
           pnpm --filter @electro/web lint
           pnpm --filter @electro/api typecheck
@@ -62,7 +79,7 @@ jobs:
         env:
           SMOKE_IMAGE_TAG: ${{ github.sha }}
         run: pnpm test:deployment:smoke
-      - name: Compute infrastructure and migration compatibility gate
+      - name: Compute infrastructure and migration-engine compatibility gate
         id: contract
         run: echo "hash=$(bash infrastructure/production/auto-deploy/contract.sh)" >> "$GITHUB_OUTPUT"
       - name: Publish tested images to GitHub Container Registry
@@ -87,7 +104,7 @@ jobs:
     needs: build
     if: github.ref == 'refs/heads/main' && vars.AUTO_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     environment:
       name: production
       url: https://electro-dougaz.tn

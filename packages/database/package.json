@@ -14,7 +14,7 @@
     "build": "tsc -p tsconfig.build.json",
     "lint": "eslint src",
     "migrate": "tsx src/migrate.ts",
-    "test": "vitest run --passWithNoTests",
+    "test": "pnpm build && node --test test/migrations.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
