@@ -1,5 +1,28 @@
 # Electro Dougaz
 
+## Mobile catalogue browsing
+
+“Tous les produits”, category pages and promotions share a photo-first catalogue.
+Phones show two product columns, square uncropped photos, overlaid stock/promotion
+badges and clear prices. Variant selection, availability and cart actions remain
+unchanged; homepage cards keep their existing layout.
+
+Category chips scroll horizontally and preserve search/filter criteria while
+resetting pagination. On mobile and touch tablets, a search/filter bar sits above
+the persistent bottom navigation. The header search is hidden on those catalogue
+pages to avoid duplication. Both bars reserve space and respect device safe areas.
+Desktop keeps the search controls above the results.
+
+Search and filters use one GET form: submitting a search preserves price, category,
+stock, promotion and sorting values. Filters open in an expandable, scrollable
+panel; Escape or the close button returns focus to the filter toggle. The existing
+streamed storefront requires JavaScript. Validation and API-error states remain
+available. No database migration or new environment variable is required.
+
+Unit and Chromium regression tests cover filter serialization, category navigation,
+mobile two-column geometry, themes, keyboard interaction, safe-area spacing and
+desktop behavior. Real-device keyboard/notch verification remains recommended.
+
 ## Persistent mobile storefront navigation
 
 The shared root layout renders one customer bottom navigation on every public
@@ -1031,10 +1054,10 @@ live customer data or a physical printer.
 
 ### Shared product cards
 
-Catalogue cards use one responsive composition across homepage, promotions, categories and search:
-a dedicated availability/discount row, contained 4:3 product imagery, two-line titles, aligned price
-slots and a full-width 46px action. Grids adapt their column count to keep cards readable rather
-than squeezing desktop cards onto phones. Promotion actions use the brand red; normal actions
+Catalogue cards share product data and actions across homepage, promotions, categories and search.
+Desktop and homepage cards keep a dedicated availability/discount row and contained 4:3 imagery.
+Mobile catalogue pages use the two-column, square-photo layout described above, with overlaid
+badges and 44px actions. Titles stay limited to two lines. Promotion actions use the brand red; normal actions
 use blue. Sold-out single options are disabled, while multi-option products retain selection.
 Hover-capable devices receive gentle lift/zoom; touch actions have press feedback. Reduced motion
 disables transforms/transitions, and keyboard focus remains visible. No inventory count is exposed.

@@ -3,6 +3,7 @@ import { apiRequest, type ApiCategory, type ApiProduct } from '../lib/api';
 import { fromApiProduct } from '../lib/catalog';
 import { PageShell } from './page-shell';
 import { CatalogCard } from './catalog-card';
+import { CatalogControls } from './catalog-controls';
 export type CatalogParams = Record<string, string | string[] | undefined>;
 export async function CatalogBrowser({
   params,
@@ -61,8 +62,25 @@ export async function CatalogBrowser({
     parameters.set('page', String(next));
     return `${action}?${parameters}`;
   }
+  function categoryLink(slug: string) {
+    const parameters = new URLSearchParams();
+    for (const key of ['q', 'min', 'max', 'sort', 'available', 'promotion']) {
+      if (value(key)) parameters.set(key, value(key));
+    }
+    if (promotions) parameters.set('promotion', '1');
+    const path = slug ? `/categories/${encodeURIComponent(slug)}` : '/recherche';
+    return `${path}${parameters.size ? `?${parameters}` : ''}`;
+  }
+  const activeCount = [
+    categoryValue,
+    min,
+    max,
+    sort !== 'newest',
+    value('available') === '1',
+    !promotions && value('promotion') === '1'
+  ].filter(Boolean).length;
   return (
-    <PageShell>
+    <PageShell className="catalog-page">
       <section className={`page-heading ${promotions ? 'promotion-heading' : ''}`}>
         <p className="section-kicker">
           {promotions ? 'Les offres du moment' : 'Trouvez votre prochain appareil'}
@@ -72,7 +90,7 @@ export async function CatalogBrowser({
             ? 'Promotions'
             : category
               ? (categories.find((c) => c.slug === category)?.name ?? 'Catalogue')
-              : 'Rechercher un produit'}
+              : 'Tous les produits'}
         </h1>
         <p>
           {promotions
@@ -80,17 +98,29 @@ export async function CatalogBrowser({
             : 'Affinez votre recherche et choisissez l’option qui vous convient.'}
         </p>
       </section>
-      <form action={action} className="catalog-filters">
-        <label className="filter-search">
-          Recherche
-          <input
-            type="search"
-            name="q"
-            maxLength={100}
-            defaultValue={q}
-            placeholder="Smartphone, PC, TV…"
-          />
-        </label>
+      <nav className="catalog-category-tabs" aria-label="Catégories de produits">
+        <Link href={categoryLink('')} aria-current={!categoryValue ? 'page' : undefined}>
+          Tous les produits
+        </Link>
+        {categories
+          .filter((c) => c.isVisible !== false)
+          .map((c) => (
+            <Link
+              key={c.id}
+              href={categoryLink(c.slug)}
+              aria-current={categoryValue === c.slug ? 'page' : undefined}
+            >
+              {c.name}
+            </Link>
+          ))}
+      </nav>
+      <CatalogControls
+        key={`${action}?${query}&min=${encodeURIComponent(min)}&max=${encodeURIComponent(max)}`}
+        action={action}
+        query={q}
+        activeCount={activeCount}
+        invalid={invalid}
+      >
         {!category && (
           <label>
             Catégorie
@@ -164,7 +194,7 @@ export async function CatalogBrowser({
             Réinitialiser les filtres
           </Link>
         </div>
-      </form>
+      </CatalogControls>
       {invalid ? (
         <p className="notice" role="alert">
           Vérifiez la fourchette de prix : le minimum doit être inférieur ou égal au maximum.

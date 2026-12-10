@@ -19,9 +19,10 @@ for (const width of [320, 390, 768, 1440]) {
       await expect(cards.last().getByRole('button')).toBeDisabled();
       for (const card of await cards.all()) {
         const frame = (await card.locator('.catalog-card-image').boundingBox())!;
-        expect(frame.width / frame.height).toBeCloseTo(4 / 3, 1);
+        expect(frame.width / frame.height).toBeCloseTo(width <= 600 ? 1 : 4 / 3, 1);
         const badges = (await card.locator('.catalog-card-badges').boundingBox())!;
-        expect(badges.y + badges.height).toBeLessThanOrEqual(frame.y);
+        if (width > 600) expect(badges.y + badges.height).toBeLessThanOrEqual(frame.y);
+        else expect(badges.y).toBeCloseTo(frame.y, 0);
         const action = (await card.locator('.product-footer > button').boundingBox())!;
         const bounds = (await card.boundingBox())!;
         expect(action.height).toBeGreaterThanOrEqual(44);

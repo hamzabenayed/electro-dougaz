@@ -95,7 +95,9 @@ for (const width of [360, 768, 1440])
       ).toBeVisible();
       await expect(page.getByRole('button', { name: 'Suivre ma commande' })).toBeDisabled();
       await expect(page.getByLabel('Votre référence de commande')).toHaveValue('ED-2026-TEST');
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true
+      );
       await page.screenshot({ path: testInfo.outputPath('confirmation.png'), fullPage: true });
       await page.evaluate(() => {
         Object.defineProperty(navigator, 'clipboard', {
@@ -120,10 +122,15 @@ for (const width of [360, 768, 1440])
 test('filters preserve the query and show a recoverable empty state', async ({ page }) => {
   await mockBrowser(page);
   await page.goto('/recherche');
-  await page.getByRole('searchbox', { name: 'Recherche', exact: true }).fill('introuvable');
+  await page
+    .getByRole('searchbox', { name: 'Recherche dans le catalogue', exact: true })
+    .fill('introuvable');
+  await page.locator('.catalog-controls summary').click();
   await page.getByRole('button', { name: 'Appliquer les filtres' }).click();
   await expect(page.getByRole('heading', { name: 'Aucun produit trouvé' })).toBeVisible();
-  await expect(page.locator('.catalog-filters:visible input[name="q"]')).toHaveValue('introuvable');
+  await expect(page.locator('.catalog-controls:visible input[name="q"]')).toHaveValue(
+    'introuvable'
+  );
   await page.getByRole('link', { name: 'Réinitialiser les filtres' }).first().click();
   await expect(page.getByRole('link', { name: 'Smartphone Démo', exact: true })).toBeVisible();
 });

@@ -26,51 +26,6 @@
 .shop-quick-nav a:hover {
   background: var(--blue-100);
 }
-.catalog-filters {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1rem;
-  padding: 1.5rem;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-sm);
-  margin-bottom: 2rem;
-}
-.catalog-filters label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  font-size: 0.8rem;
-  font-weight: 700;
-  min-width: 0;
-}
-.catalog-filters input,
-.catalog-filters select {
-  width: 100%;
-  min-height: 46px;
-  min-width: 0;
-  padding: 0.7rem;
-  border: 1px solid var(--line);
-  border-radius: 0.65rem;
-  background: var(--surface-soft);
-  color: var(--ink);
-  font: inherit;
-}
-.catalog-filters .filter-search {
-  grid-column: span 2;
-}
-.catalog-filters .filter-check {
-  flex-direction: row;
-  align-items: center;
-  min-height: 44px;
-}
-.catalog-filters .filter-check input {
-  width: 20px;
-  min-height: 20px;
-  flex-shrink: 0;
-  accent-color: var(--blue-700);
-}
 .filter-actions {
   display: flex;
   flex-wrap: wrap;
@@ -382,11 +337,6 @@
     transform: rotate(360deg);
   }
 }
-@media (max-width: 900px) {
-  .catalog-filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 @media (max-width: 540px) {
   .saved-photo {
     grid-template-columns: 80px minmax(0, 1fr);
@@ -397,13 +347,6 @@
   .saved-photo > button {
     grid-column: 1 / -1;
     width: 100%;
-  }
-  .catalog-filters {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 1rem;
-  }
-  .catalog-filters .filter-search {
-    grid-column: auto;
   }
   .filter-actions > * {
     width: 100%;
