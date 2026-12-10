@@ -71,6 +71,7 @@ test('search retains filters, chips retain criteria, and reset clears them', asy
   await page.goto('/recherche');
   const controls = page.getByRole('search', { name: 'Rechercher dans le catalogue', exact: true });
   await controls.locator('summary').click();
+  await expect(controls.getByLabel('Trier par')).toHaveValue('price_asc');
   await controls.getByLabel('Prix maximum (DT)').fill('900');
   await controls.getByLabel('Disponibles uniquement').check();
   await controls.getByLabel('En promotion', { exact: true }).check();
@@ -95,6 +96,7 @@ test('search retains filters, chips retain criteria, and reset clears them', asy
   await expect(controls.getByLabel('Prix maximum (DT)')).toHaveValue('900');
   await controls.getByRole('link', { name: 'Réinitialiser les filtres' }).click();
   await expect(page).toHaveURL(/\/categories\/smartphones$/);
+  await expect(controls.getByLabel('Trier par')).toHaveValue('price_asc');
   await expect(controls.getByRole('searchbox')).toHaveValue('');
   await page
     .getByRole('navigation', { name: 'Catégories de produits' })

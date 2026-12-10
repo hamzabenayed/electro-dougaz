@@ -1297,6 +1297,47 @@ French labels and their values. Technical API identifiers (such as `destinataire
 shown beneath labels. This is display-only: all payload keys, stored data and carrier mappings
 remain unchanged. Component tests verify all labels and values in both views.
 
+#### Permanent product deletion and catalog price ordering
+
+In **Admin → Produits → open a product**, owners and managers can use **Suppression
+définitive** below the editor. Type `SUPPRIMER` and confirm, or cancel without changing
+anything. The authenticated `DELETE /api/v1/admin/products/:id` endpoint enforces the
+same permissions; fulfillment staff cannot delete products. A successful deletion
+returns to the refreshed product list. Requests are not automatically retried.
+
+Only products **never linked to an order** may be permanently deleted, including
+products with existing initial stock or manual stock adjustments. Any order reference
+(even cancelled orders or inactive variants) blocks deletion with HTTP 409: switch
+visibility to **Brouillon — invisible** instead. Product and variant locks plus foreign
+keys protect concurrent order/stock operations. Products, variants, media associations
+and accessory links are removed atomically with an actor/time-stamped `product.deleted`
+audit entry recording the removed identities and final stock. No orders, payments or
+stock movements are deleted. Stock history remains searchable using retained product,
+variant and SKU snapshots; old adjustment request keys cannot be reused. Failure to
+write the audit rolls back the entire deletion. As with individual image removal,
+content-addressed image files are retained (they may be shared); removed media URLs
+no longer resolve. This is permanent catalog removal, not erasure of historical evidence
+or backups, and does not provide an undo button.
+
+**Deployment:** apply the additive centralized migration
+`apps/shared/migrations/20261210010000_product_deletion_history.sql` before deploying
+the API and web changes. It retains existing ledger rows and adds nullable deletion
+snapshots plus order-reference indexes; no environment variables are added. The
+automatic deployment compatibility gate will change. Follow the manual migration
+approval procedure in `infrastructure/production/auto-deploy/README.md` before approving
+the new fingerprint. Do not simply bypass the gate or reset the database.
+
+All-products, category and promotion catalog pages now default to **Prix croissant**.
+Explicit newest/descending choices and pagination are preserved. Prices are sorted
+server-side before pagination, using effective selling prices and matching variants,
+including promotion schedules. The API's default remains newest for homepage feeds.
+
+Regression coverage: API authorization/dependency/audit tests, PostgreSQL deletion,
+rollback, stock retention, concurrent-order and effective-price pagination tests
+(`TEST_PERFORMANCE_DATABASE_URL`, disposable localhost database only), frontend typed
+confirmation/error/retry tests, and the existing admin browser suite at 320/390/768/1440px
+in light and dark themes. Tests use synthetic data, never production products.
+
 #### Carrier cancellation and preparation
 
 A parcel cancelled directly in Boxly can have `carrierStatus=annule` while the local

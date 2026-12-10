@@ -75,6 +75,7 @@ for (const width of [320, 390, 768, 1440])
         emptyDeleted = false,
         quantity = 0;
       let history: Array<Record<string, unknown>> = [];
+      let deleteAttempts = 0;
       await page.route(/\/api\/(?:v1\/|admin\/)/, async (route) => {
         const url = new URL(route.request().url()),
           path = url.pathname.replace(/^\/api(?:\/v1)?/, ''),
@@ -104,6 +105,18 @@ for (const width of [320, 390, 768, 1440])
                 ]
               : [])
           ];
+        else if (path === '/admin/products/phone' && method === 'DELETE') {
+          deleteAttempts += 1;
+          if (deleteAttempts === 1) {
+            await route.fulfill({
+              status: 409,
+              json: { message: 'Produit lié à une commande : utilisez Brouillon.' }
+            });
+            return;
+          }
+          data = { id: 'phone' };
+        } else if (path === '/admin/products/phone')
+          data = { ...product, description: 'Synthetic test product' };
         else if (path === '/admin/products')
           data = url.searchParams.get('stock') === 'available' ? [] : [product];
         else if (path === '/admin/inventory')
@@ -181,6 +194,34 @@ for (const width of [320, 390, 768, 1440])
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true
       );
+
+      await page.goto('/admin/produits/phone');
+      const deletion = page.getByRole('region', { name: 'Suppression définitive' });
+      await deletion.getByRole('button', { name: 'Supprimer définitivement ce produit' }).click();
+      const confirmDelete = deletion.getByRole('button', {
+        name: 'Confirmer la suppression définitive'
+      });
+      await expect(confirmDelete).toBeDisabled();
+      await expect(deletion.getByLabel('Saisissez SUPPRIMER pour confirmer')).toBeFocused();
+      await deletion.getByRole('button', { name: 'Conserver le produit' }).click();
+      expect(deleteAttempts).toBe(0);
+      await deletion.getByRole('button', { name: 'Supprimer définitivement ce produit' }).click();
+      await deletion.getByLabel('Saisissez SUPPRIMER pour confirmer').fill('SUPPRIMER');
+      await confirmDelete.scrollIntoViewIfNeeded();
+      const deleteBounds = (await confirmDelete.boundingBox())!;
+      expect(deleteBounds.height).toBeGreaterThanOrEqual(44);
+      expect(deleteBounds.x).toBeGreaterThanOrEqual(0);
+      expect(deleteBounds.x + deleteBounds.width).toBeLessThanOrEqual(width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true
+      );
+      await page.screenshot({ path: info.outputPath('product-deletion.png'), fullPage: false });
+      await confirmDelete.click();
+      await expect(deletion.getByRole('alert')).toContainText('Brouillon');
+      await expect(page).toHaveURL(/\/admin\/produits\/phone$/);
+      await confirmDelete.click();
+      await expect(page).toHaveURL(/\/admin\/produits$/);
+      expect(deleteAttempts).toBe(2);
 
       await page.goto('/admin/stock');
       await page.getByLabel('Produit à modifier').selectOption('variant');

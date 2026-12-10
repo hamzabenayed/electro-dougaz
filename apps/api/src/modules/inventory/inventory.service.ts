@@ -30,13 +30,15 @@ export class InventoryService {
             quantity_delta: number;
             note: string;
             actor_user_id: string;
-            current_stock: number;
+            current_stock: number | null;
           }>(
-            'SELECT m.variant_id,m.quantity_delta,m.note,m.actor_user_id,v.stock_quantity AS current_stock FROM stock_movements m JOIN product_variants v ON v.id=m.variant_id WHERE m.request_key=$1',
+            'SELECT COALESCE(m.variant_id,m.deleted_variant_id) AS variant_id,m.quantity_delta,m.note,m.actor_user_id,v.stock_quantity AS current_stock FROM stock_movements m LEFT JOIN product_variants v ON v.id=m.variant_id WHERE m.request_key=$1',
             [input.requestKey]
           )
         ).rows[0];
         if (prior) {
+          if (prior.current_stock === null)
+            throw new ConflictException('Le produit de cette modification a été supprimé');
           if (
             prior.variant_id !== input.variantId ||
             prior.quantity_delta !== input.quantity ||
@@ -75,12 +77,14 @@ export class InventoryService {
     reportDates(query.from, query.to);
     return (
       await this.database.query(
-        `SELECT m.id,m.created_at AS "createdAt",p.name AS "productName",v.name AS "variantName",v.sku,
+        `SELECT m.id,m.created_at AS "createdAt",COALESCE(p.name,m.deleted_product_name) AS "productName",
+        COALESCE(v.name,m.deleted_variant_name) AS "variantName",COALESCE(v.sku,m.deleted_sku) AS sku,
         m.quantity_delta AS "quantityDelta",m.stock_before AS "stockBefore",m.stock_after AS "stockAfter",
         m.reason,m.note,u.email AS actor,o.reference AS "orderReference"
-       FROM stock_movements m JOIN product_variants v ON v.id=m.variant_id JOIN products p ON p.id=v.product_id
+       FROM stock_movements m LEFT JOIN product_variants v ON v.id=m.variant_id LEFT JOIN products p ON p.id=v.product_id
        LEFT JOIN admin_users u ON u.id=m.actor_user_id LEFT JOIN orders o ON o.id=m.order_id
-       WHERE ($1::text IS NULL OR p.name ILIKE '%'||$1||'%' OR v.sku ILIKE '%'||$1||'%')
+       WHERE ($1::text IS NULL OR COALESCE(p.name,m.deleted_product_name) ILIKE '%'||$1||'%'
+         OR COALESCE(v.sku,m.deleted_sku) ILIKE '%'||$1||'%')
        AND ($2='all' OR ($2='add' AND m.quantity_delta>0) OR ($2='remove' AND m.quantity_delta<0))
        AND ($3::date IS NULL OR m.created_at >= ($3::date::timestamp AT TIME ZONE 'Africa/Tunis'))
        AND ($4::date IS NULL OR m.created_at < (($4::date+1)::timestamp AT TIME ZONE 'Africa/Tunis'))

@@ -39,7 +39,7 @@ export async function CatalogBrowser({
   if (min && max && Number(min) > Number(max)) invalid = true;
   const sort = ['newest', 'price_asc', 'price_desc'].includes(value('sort'))
     ? value('sort')
-    : 'newest';
+    : 'price_asc';
   query.set('sort', sort);
   if (value('available') === '1') query.set('available', '1');
   if (promotions || value('promotion') === '1') query.set('promotion', '1');
@@ -75,7 +75,7 @@ export async function CatalogBrowser({
     categoryValue,
     min,
     max,
-    sort !== 'newest',
+    sort !== 'price_asc',
     value('available') === '1',
     !promotions && value('promotion') === '1'
   ].filter(Boolean).length;

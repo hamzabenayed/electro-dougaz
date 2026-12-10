@@ -12,6 +12,7 @@ import { AdminProductOptions } from './admin-product-options';
 import { formText } from '../lib/form-text';
 import { AdminSavedImage } from './admin-saved-image';
 import { AdminAccessories } from './admin-accessories';
+import { AdminProductDelete } from './admin-product-delete';
 
 interface ImagePreview {
   id: string;
@@ -33,6 +34,7 @@ export function AdminProductForm({
   const [categories, setCategories] = useState<ApiCategory[]>([]);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [images, setImages] = useState<ImagePreview[]>([]);
   const [imageError, setImageError] = useState('');
   const initialPromotion =
@@ -105,6 +107,7 @@ export function AdminProductForm({
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting || deleting) return;
     setError('');
     const data = new FormData(event.currentTarget);
     const nameValue = data.get('name');
@@ -539,7 +542,7 @@ export function AdminProductForm({
             <button
               className="admin-primary-button"
               type="submit"
-              disabled={submitting || !categories.length}
+              disabled={submitting || deleting || !categories.length}
             >
               {submitting
                 ? 'Enregistrement…'
@@ -554,6 +557,15 @@ export function AdminProductForm({
         </aside>
       </form>
       {product && <AdminAccessories id={product.id} />}
+      {product && (
+        <AdminProductDelete
+          key={product.id}
+          id={product.id}
+          name={product.name}
+          disabled={submitting}
+          onBusyChange={setDeleting}
+        />
+      )}
     </>
   );
 }

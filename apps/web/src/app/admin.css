@@ -1113,6 +1113,35 @@
   resize: vertical;
   min-height: 8rem;
 }
+.admin-product-delete {
+  margin-top: 1.5rem;
+}
+.admin-product-delete > p {
+  max-width: 65rem;
+}
+.admin-product-delete [role='alert'] {
+  color: var(--red-700);
+}
+.admin-app .admin-product-delete input {
+  width: 100%;
+  max-width: 28rem;
+  min-height: 44px;
+  margin-top: 0.5rem;
+}
+.admin-product-delete label {
+  margin-top: 1rem;
+}
+.admin-product-delete-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+.admin-product-delete button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .admin-form-section > label + label {
   margin-top: 1rem;
 }

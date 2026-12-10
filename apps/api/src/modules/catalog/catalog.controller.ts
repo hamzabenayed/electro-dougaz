@@ -170,6 +170,13 @@ export class CatalogController {
   ) {
     return this.catalog.adminProduct(id);
   }
+  @Delete('admin/products/:id') @UseGuards(AuthGuard) deleteProduct(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() request: AuthenticatedRequest
+  ) {
+    requireManager(request.admin);
+    return this.catalog.deleteProduct(id, request.admin.id);
+  }
   @Post('admin/products') @UseGuards(AuthGuard) createProduct(
     @Body() body: CreateProductDto,
     @Req() request: AuthenticatedRequest

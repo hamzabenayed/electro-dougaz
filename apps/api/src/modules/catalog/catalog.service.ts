@@ -309,6 +309,59 @@ export class CatalogService {
     if (!row) throw new NotFoundException('Produit introuvable');
     return mapProduct(row);
   }
+  async deleteProduct(id: string, actorId: string) {
+    const linkedMessage =
+      'Ce produit est lié à une commande et ne peut pas être supprimé. Passez sa visibilité en brouillon pour le retirer de la boutique sans perdre l’historique.';
+    try {
+      return await this.database.transaction(async (client) => {
+        const product = (
+          await client.query<{ name: string; slug: string }>(
+            'SELECT name,slug FROM products WHERE id=$1 FOR UPDATE',
+            [id]
+          )
+        ).rows[0];
+        if (!product) throw new NotFoundException('Produit introuvable');
+        // Same lock order as product edits. Serialize stock adjustments and checkout
+        // reservations, including inactive variants, before checking dependencies.
+        const variants = (
+          await client.query(
+            'SELECT id,sku,name,stock_quantity FROM product_variants WHERE product_id=$1 ORDER BY id FOR UPDATE',
+            [id]
+          )
+        ).rows;
+        const linked = await client.query(
+          `SELECT 1 FROM order_items WHERE product_id=$1 OR variant_id IN
+            (SELECT id FROM product_variants WHERE product_id=$1)
+           UNION ALL
+           SELECT 1 FROM stock_movements WHERE order_id IS NOT NULL AND variant_id IN
+            (SELECT id FROM product_variants WHERE product_id=$1) LIMIT 1`,
+          [id]
+        );
+        if (linked.rows.length) throw new ConflictException(linkedMessage);
+        // Keep the ledger, actors, dates and balances; only detach deleted identities.
+        await client.query(
+          `UPDATE stock_movements m SET deleted_product_id=p.id,deleted_variant_id=v.id,
+             deleted_product_name=p.name,deleted_variant_name=v.name,deleted_sku=v.sku
+           FROM product_variants v JOIN products p ON p.id=v.product_id
+           WHERE m.variant_id=v.id AND p.id=$1`,
+          [id]
+        );
+        await client.query('DELETE FROM products WHERE id=$1', [id]);
+        await client.query(
+          `INSERT INTO audit_logs(actor_user_id,action,entity_type,entity_id,metadata)
+           VALUES($1,'product.deleted','product',$2,$3)`,
+          [actorId, id, JSON.stringify({ ...product, variants })]
+        );
+        // Media associations cascade; shared content-addressed files stay retained,
+        // exactly as for individual image removal. Their old URLs no longer resolve.
+        return { id };
+      });
+    } catch (error) {
+      // Keep FK races safe without exposing database details to the caller.
+      if ((error as { code?: string }).code === '23503') throw new ConflictException(linkedMessage);
+      throw error;
+    }
+  }
   async createProduct(input: CreateProductDto, actorId: string) {
     this.validateProduct(input);
     try {

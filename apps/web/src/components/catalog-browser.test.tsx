@@ -27,6 +27,24 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
+it.each([undefined, 'invalid', ['newest', 'price_desc']])(
+  'defaults to cheapest first for absent/invalid sort %s',
+  async (sort) => {
+    render(await CatalogBrowser({ params: { sort } }));
+    expect(api.request).toHaveBeenCalledWith(expect.stringContaining('sort=price_asc'));
+    expect(screen.getByLabelText<HTMLSelectElement>('Trier par').value).toBe('price_asc');
+  }
+);
+
+it.each(['newest', 'price_asc', 'price_desc'])(
+  'preserves the customer sort choice %s',
+  async (sort) => {
+    render(await CatalogBrowser({ params: { sort, page: '2' } }));
+    expect(api.request).toHaveBeenCalledWith(expect.stringContaining(`sort=${sort}`));
+    expect(screen.getByLabelText<HTMLSelectElement>('Trier par').value).toBe(sort);
+  }
+);
+
 it('preserves search and filters but drops pagination when changing category', async () => {
   render(
     await CatalogBrowser({
