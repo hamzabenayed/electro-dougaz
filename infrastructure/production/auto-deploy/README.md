@@ -79,6 +79,12 @@ remain unchanged. Only the trusted operator can run installation/baseline approv
   This is a **human code-review decision**, not an SQL safety classifier. Missing
   approval means manual handling. Protect pushes, reviews and workflow changes on `main`.
 - Backups run only when migrations are pending (plus the one-time baseline install).
+  Size/dump commands use `--interactive=false` with stdin disconnected; `-T` alone
+  does not disable Compose input and can suspend a `timeout` process group when run
+  from an SSH terminal. Validation keeps stdin enabled only for the archive file.
+  Progress messages distinguish disk checks, dumping and validation. Size inspection
+  has a 60-second timeout; dump/validation each have a 600-second timeout, with a
+  further 10-second forced-termination grace period.
   `/var/lib/electro-deploy/backups` is root-only (0700); archives/checksums use 0600.
   A custom-format `pg_dump` is decoded fully with `pg_restore --file=/dev/null` before
   promotion from `.partial` to `.dump`. CI separately tests a full restore in an

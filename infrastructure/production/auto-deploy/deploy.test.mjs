@@ -324,7 +324,7 @@ test('workflow gates deployment behind tests, smoke checks and explicit activati
   for (const action of workflow.matchAll(/uses: (\S+)/g)) assert.match(action[1], /@[a-f0-9]{40}$/);
 });
 
-function backupHarness(mode) {
+function backupHarness(mode, { terminal = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'electro-backup-test-'));
   try {
     for (const dir of ['app', 'bin', 'backups']) mkdirSync(join(root, dir));
@@ -341,7 +341,11 @@ function backupHarness(mode) {
         .replace('$EUID == 0', '0 == 0')
     );
     file('bin/install', '#!/usr/bin/env bash\nexit 0\n');
-    file('bin/timeout', '#!/usr/bin/env bash\nshift\nexec "$@"\n');
+    if (!terminal)
+      file(
+        'bin/timeout',
+        '#!/usr/bin/env bash\n[[ $1 == --kill-after=10s && $2 =~ ^(60|600)$ ]] || exit 76\nshift 2\nexec "$@"\n'
+      );
     file(
       'bin/df',
       '#!/usr/bin/env bash\necho "Filesystem 1024-blocks Used Available Capacity Mounted"\nif [[ $MOCK_MODE == space ]]; then echo "disk 999 998 1 99% /"; else echo "disk 999999999 1 999999998 1% /"; fi\n'
@@ -350,6 +354,12 @@ function backupHarness(mode) {
       'bin/docker',
       `#!/usr/bin/env bash
 echo "$*" >> "$MOCK_ROOT/calls"
+# Fail before reading: a regression must fail, not suspend the test's process group.
+[[ ! -t 0 ]] || { echo 'Backup command inherited a terminal' >&2; exit 77; }
+if [[ "$*" != *pg_restore* ]]; then
+  [[ "$*" == *'exec -T --interactive=false'* ]] || exit 78
+  [[ $(cat) == '' ]] || exit 79
+fi
 if [[ "$*" == *pg_database_size* ]]; then echo 4096; exit 0; fi
 if [[ "$*" == *pg_dump* ]]; then
   [[ $MOCK_MODE != dump ]] || exit 1
@@ -358,12 +368,20 @@ if [[ "$*" == *pg_dump* ]]; then
 fi
 if [[ "$*" == *pg_restore* ]]; then
   [[ $MOCK_MODE != corrupt ]] || exit 1
-  cat >/dev/null
+  [[ "$*" == *'exec -T --interactive=true'* ]] || exit 78
+  [[ $(cat) == synthetic-archive ]] || exit 79
 fi
 `
     );
-    const result = spawnSync(bash, [posix(join(root, 'backup.sh')), 'test-backup'], {
+    const scriptPath = posix(join(root, 'backup.sh'));
+    const shellQuote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
+    const executable = terminal ? 'script' : bash;
+    const args = terminal
+      ? ['-q', '-e', '-c', `${shellQuote(bash)} ${shellQuote(scriptPath)} test-backup`, '/dev/null']
+      : [scriptPath, 'test-backup'];
+    const result = spawnSync(executable, args, {
       encoding: 'utf8',
+      input: terminal ? '' : 'terminal-input-must-not-reach-database-commands\n',
       timeout: 15000,
       env: {
         ...process.env,
@@ -390,6 +408,11 @@ test('backups require disk headroom, a nonempty dump and successful full archive
   assert.ok(success.archive && success.checksum);
   assert.match(success.calls, /pg_restore --file=\/dev\/null/);
   assert.doesNotMatch(success.calls, /pg_restore.*(?:--dbname|-d )/);
+  assert.match(success.calls, /exec -T --interactive=false postgres pg_dump/);
+  assert.match(
+    success.stdout,
+    /Checking database size[\s\S]*Creating database backup[\s\S]*Validating database backup[\s\S]*Validated local database backup/
+  );
   for (const mode of ['space', 'dump', 'empty', 'corrupt']) {
     const failure = backupHarness(mode);
     assert.notEqual(failure.status, 0);
@@ -397,6 +420,16 @@ test('backups require disk headroom, a nonempty dump and successful full archive
     assert.equal(failure.checksum, false);
   }
 });
+
+test(
+  'Linux terminal: backup disconnects terminal input under real timeout and preserves archive stdin',
+  { skip: process.platform !== 'linux' },
+  () => {
+    const result = backupHarness('', { terminal: true });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.ok(result.archive && result.checksum);
+  }
+);
 
 function installHarness(mode = '') {
   const root = mkdtempSync(join(tmpdir(), 'electro-install-test-'));

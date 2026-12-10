@@ -100,6 +100,9 @@ attempts restore previous images. After the one-time migration-automation upgrad
 reviewed backward-compatible migrations run automatically after a validated local
 database backup; unreviewed SQL and infrastructure/engine changes remain manual.
 Database backups are never automatically restored. There may be brief restart downtime.
+Backup size/dump commands explicitly disable interactive input, so running the installer
+from an SSH terminal cannot suspend them while waiting for terminal input. Archive
+validation reads only the backup file; progress messages identify each backup phase.
 
 Follow the [one-time setup and recovery runbook](infrastructure/production/auto-deploy/README.md).
 After enabling automation, use its recorded image overrides for manual operations,
