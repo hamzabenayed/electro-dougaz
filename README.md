@@ -23,6 +23,15 @@ Unit and Chromium regression tests cover filter serialization, category navigati
 mobile two-column geometry, themes, keyboard interaction, safe-area spacing and
 desktop behavior. Real-device keyboard/notch verification remains recommended.
 
+Browser layout checks read related bar positions in a single browser snapshot and
+wait for the requested safe-area height and page padding. Footer reachability is
+measured at the current document end on each attempt, since streamed content can
+grow after an earlier scroll. Hidden streamed copies are excluded, but exactly one
+visible purchase bar is still required. Deterministic `e2e/mobile-layout.spec.ts`
+checks cover delayed inset updates and content growth, and verify that genuine bar
+overlap or missing page clearance still fail. No layout tolerances or CI checks
+are relaxed to accommodate timing differences between Windows and Linux.
+
 ## Persistent mobile storefront navigation
 
 The shared root layout renders one customer bottom navigation on every public

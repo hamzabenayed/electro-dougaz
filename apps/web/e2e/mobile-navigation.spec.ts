@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectFooterReachable } from './support/mobile-layout';
 
 async function expectDockedNavigation(page: Page) {
   const navigation = page.getByRole('navigation', { name: 'Navigation mobile', exact: true });
@@ -102,19 +103,12 @@ for (const width of [320, 390, 1024, 1366]) {
             expect(fieldBox.y + fieldBox.height).toBeLessThanOrEqual((await nav.boundingBox())!.y);
             await page.setViewportSize({ width, height: 900 });
           }
-          await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-          // Smooth scroll is disabled by reduced-motion so footer geometry is stable.
-          await expect
-            .poll(async () => {
-              // Streamed help pages can briefly retain a hidden fallback footer.
-              const footer = (await page.locator('.site-footer:visible').boundingBox())!;
-              const bar = (await nav.boundingBox())!;
-              return footer.y + footer.height <= bar.y + 1;
-            })
-            .toBe(true);
+          await expectFooterReachable(page, '.mobile-bottom-nav');
         }
-        const buyBar = page.locator('.mobile-buy-bar');
+        // Streaming can temporarily retain a hidden copy of the product page.
+        const buyBar = page.locator('.mobile-buy-bar:visible');
         if (width <= 700) {
+          await expect(buyBar).toHaveCount(1);
           await buyBar.scrollIntoViewIfNeeded();
           expect(
             (await buyBar.boundingBox())!.y + (await buyBar.boundingBox())!.height

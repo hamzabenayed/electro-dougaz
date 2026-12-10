@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectCatalogDocked, expectFooterReachable } from './support/mobile-layout';
 
 for (const width of [320, 390, 1024, 1440]) {
   for (const colorScheme of ['light', 'dark'] as const) {
@@ -27,20 +28,11 @@ for (const width of [320, 390, 1024, 1440]) {
           true
         );
         if (width <= 1024) {
-          const nav = page.locator('.mobile-bottom-nav');
-          const bar = (await controls.boundingBox())!;
-          expect(bar.y + bar.height).toBeCloseTo((await nav.boundingBox())!.y, 0);
+          await expectCatalogDocked(page, 0);
           await expect(page.locator('.inner-search')).not.toBeVisible();
           await page.addStyleTag({ content: ':root { --storefront-safe-bottom: 34px; }' });
-          const safeBar = (await controls.boundingBox())!;
-          expect(safeBar.y + safeBar.height).toBeCloseTo((await nav.boundingBox())!.y, 0);
-          await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
-          await expect
-            .poll(async () => {
-              const footer = (await page.locator('.site-footer:visible').boundingBox())!;
-              return footer.y + footer.height <= (await controls.boundingBox())!.y + 1;
-            })
-            .toBe(true);
+          await expectCatalogDocked(page, 34);
+          await expectFooterReachable(page, '.catalog-controls');
         } else {
           await expect(controls).toHaveCSS('position', 'relative');
           await expect(page.locator('.mobile-bottom-nav')).not.toBeVisible();
