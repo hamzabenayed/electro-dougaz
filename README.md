@@ -97,6 +97,11 @@ row; portrait, landscape and square photos use `object-fit: contain` in the rema
 space without cropping or stretching. The closed dialog remains hidden. Browser tests
 in `apps/web/e2e/product-gallery.spec.ts` cover small phones, rotation, tablets, desktop,
 light/dark themes, keyboard/touch closing, focus restoration and scroll unlocking.
+Rotation checks retry fresh geometry until it fits the explicitly requested viewport;
+they do not accept an old viewport or relax clipping, image sizing, reachability or
+safe-area bounds. Regression cases reject a persistently oversized dialog and stale
+viewport dimensions, and accept a delayed layout once it actually fits. This is a
+test-only synchronisation change, with no gallery styling or deployment-gate changes.
 
 ## Storefront WhatsApp enquiries and sharing
 

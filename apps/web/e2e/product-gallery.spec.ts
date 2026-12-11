@@ -28,7 +28,9 @@ async function prepareGallery(page: Page, square = false) {
   });
 }
 
-async function assertViewerFits(page: Page) {
+async function assertViewerFits(page: Page, timeout = 5_000) {
+  const expectedViewport = page.viewportSize();
+  expect(expectedViewport).not.toBeNull();
   const dialog = page.getByRole('dialog', { name: 'Photo agrandie' });
   await expect(dialog).toBeVisible();
   await expect
@@ -38,45 +40,50 @@ async function assertViewerFits(page: Page) {
         .evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)
     )
     .toBe(true);
-  const geometry = await dialog.evaluate((element) => {
-    const button = element.querySelector('button')!;
-    const img = element.querySelector('img')!;
-    const box = element.getBoundingClientRect();
-    const close = button.getBoundingClientRect();
-    const photo = img.getBoundingClientRect();
-    return {
-      box: box.toJSON(),
-      close: close.toJSON(),
-      photo: photo.toJSON(),
-      font: getComputedStyle(button).fontSize,
-      objectFit: getComputedStyle(img).objectFit,
-      overflow:
-        element.scrollWidth > element.clientWidth + 1 ||
-        element.scrollHeight > element.clientHeight + 1,
-      closeReachable: button.contains(
-        document.elementFromPoint(close.x + close.width / 2, close.y + close.height / 2)
-      ),
-      photoReachable:
-        document.elementFromPoint(photo.x + photo.width / 2, photo.y + photo.height / 2) === img,
-      viewport: { width: innerWidth, height: innerHeight }
-    };
-  });
-  expect(geometry.box.left).toBeGreaterThanOrEqual(12);
-  expect(geometry.box.top).toBeGreaterThanOrEqual(24);
-  expect(geometry.box.right).toBeLessThanOrEqual(geometry.viewport.width - 12);
-  expect(geometry.box.bottom).toBeLessThanOrEqual(geometry.viewport.height - 34);
-  expect(geometry.box.width).toBeGreaterThanOrEqual(Math.min(geometry.viewport.width - 58, 1120));
-  expect(geometry.font).toBe('16px');
-  expect(geometry.close.height).toBeGreaterThanOrEqual(44);
-  expect(geometry.close.right).toBeLessThanOrEqual(geometry.box.right);
-  expect(geometry.photo.top).toBeGreaterThan(geometry.close.bottom);
-  expect(geometry.photo.bottom).toBeLessThanOrEqual(geometry.box.bottom);
-  expect(geometry.photo.height).toBeGreaterThan(100);
-  expect(geometry.objectFit).toBe('contain');
-  expect(geometry.overflow).toBe(false);
-  expect(geometry.closeReachable).toBe(true);
-  expect(geometry.photoReachable).toBe(true);
-  expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden');
+  // A viewport change can resolve before the dialog's layout updates. Re-read
+  // all geometry together on each attempt; never retry a stale measurement.
+  await expect(async () => {
+    const geometry = await dialog.evaluate((element) => {
+      const button = element.querySelector('button')!;
+      const img = element.querySelector('img')!;
+      const box = element.getBoundingClientRect();
+      const close = button.getBoundingClientRect();
+      const photo = img.getBoundingClientRect();
+      return {
+        box: box.toJSON(),
+        close: close.toJSON(),
+        photo: photo.toJSON(),
+        font: getComputedStyle(button).fontSize,
+        objectFit: getComputedStyle(img).objectFit,
+        overflow:
+          element.scrollWidth > element.clientWidth + 1 ||
+          element.scrollHeight > element.clientHeight + 1,
+        closeReachable: button.contains(
+          document.elementFromPoint(close.x + close.width / 2, close.y + close.height / 2)
+        ),
+        photoReachable:
+          document.elementFromPoint(photo.x + photo.width / 2, photo.y + photo.height / 2) === img,
+        viewport: { width: innerWidth, height: innerHeight }
+      };
+    });
+    expect(geometry.viewport).toEqual(expectedViewport);
+    expect(geometry.box.left).toBeGreaterThanOrEqual(12);
+    expect(geometry.box.top).toBeGreaterThanOrEqual(24);
+    expect(geometry.box.right).toBeLessThanOrEqual(geometry.viewport.width - 12);
+    expect(geometry.box.bottom).toBeLessThanOrEqual(geometry.viewport.height - 34);
+    expect(geometry.box.width).toBeGreaterThanOrEqual(Math.min(geometry.viewport.width - 58, 1120));
+    expect(geometry.font).toBe('16px');
+    expect(geometry.close.height).toBeGreaterThanOrEqual(44);
+    expect(geometry.close.right).toBeLessThanOrEqual(geometry.box.right);
+    expect(geometry.photo.top).toBeGreaterThan(geometry.close.bottom);
+    expect(geometry.photo.bottom).toBeLessThanOrEqual(geometry.box.bottom);
+    expect(geometry.photo.height).toBeGreaterThan(100);
+    expect(geometry.objectFit).toBe('contain');
+    expect(geometry.overflow).toBe(false);
+    expect(geometry.closeReachable).toBe(true);
+    expect(geometry.photoReachable).toBe(true);
+    expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden');
+  }).toPass({ timeout, intervals: [50, 100, 250] });
 }
 
 for (const viewport of [
@@ -133,4 +140,43 @@ test('open square photo adapts to phone rotation', async ({ page }) => {
   await assertViewerFits(page);
   await page.setViewportSize({ width: 320, height: 568 });
   await assertViewerFits(page);
+});
+
+test('viewer bounds wait for delayed layout without accepting an oversized dialog', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await prepareGallery(page, true);
+  await page.getByRole('button', { name: 'Agrandir la photo du produit' }).locator('span').tap();
+  await assertViewerFits(page);
+  const dialog = page.getByRole('dialog', { name: 'Photo agrandie' });
+  await dialog.evaluate((element) => {
+    // Freeze the previous landscape width to reproduce the CI measurement.
+    element.style.width = '800px';
+    element.style.maxWidth = '800px';
+  });
+  await expect(assertViewerFits(page, 300)).rejects.toThrow();
+  await dialog.evaluate((element) => {
+    // Model an asynchronous layout update, not a sleep in the assertion.
+    window.setTimeout(() => {
+      element.style.removeProperty('width');
+      element.style.removeProperty('max-width');
+    }, 150);
+  });
+  await assertViewerFits(page);
+});
+
+test('viewer bounds reject the old viewport even when its dialog fits', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await prepareGallery(page, true);
+  await page.getByRole('button', { name: 'Agrandir la photo du produit' }).locator('span').tap();
+  await assertViewerFits(page);
+  const dialog = page.getByRole('dialog', { name: 'Photo agrandie' });
+  await page.evaluate(() => {
+    // A fitting dialog alone is insufficient if the browser still reports the
+    // previous viewport. Its dimensions must match the requested viewport too.
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 321 });
+  });
+  await expect(assertViewerFits(page, 300)).rejects.toThrow();
+  await dialog.getByRole('button', { name: /Fermer/ }).tap();
 });
