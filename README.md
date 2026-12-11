@@ -118,6 +118,11 @@ No new environment variables, secrets or migrations are required. Mobile actions
 in normal document flow, use shared light/dark tokens and do not add floating overlays.
 Unit tests and `apps/web/e2e/whatsapp.spec.ts` cover safe links, selected options,
 fallbacks, order-data minimisation and responsive layouts without sending messages.
+Tracking browser tests use accessible textbox roles to ignore Next.js's temporary
+hidden streamed copies. Deterministic checks cover both `hidden` and `display:none`
+copies, leave their values untouched, and still reject two visible matching fields.
+The successful-lookup and private-data exclusion checks remain enforced; this is a
+test-only correction and does not change the tracking form or deployment gates.
 
 ## Automatic VPS deployment
 

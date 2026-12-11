@@ -1,4 +1,50 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+function trackingFields(page: Page) {
+  // Role locators exclude hidden streamed copies, while retaining strictness
+  // if the page ever renders two accessible fields with the same name.
+  return {
+    reference: page.getByRole('textbox', { name: 'Référence de commande', exact: true }),
+    phone: page.getByRole('textbox', { name: 'Numéro de téléphone', exact: true })
+  };
+}
+
+for (const hiddenAttribute of ['hidden', 'style="display:none"']) {
+  test(`tracking fields ignore a ${hiddenAttribute} copy but reject visible duplicates`, async ({
+    page
+  }) => {
+    const fields = `
+      <label>Référence de commande<input name="reference" /></label>
+      <label>Numéro de téléphone<input name="phone" type="tel" /></label>
+    `;
+    // Keep the hidden copy first: selecting .first() would fill the wrong form.
+    await page.setContent(`<div id="streamed" ${hiddenAttribute}>${fields}</div>${fields}`);
+    const { reference, phone } = trackingFields(page);
+    await expect(page.getByLabel('Référence de commande', { exact: true })).toHaveCount(2);
+    await expect(page.getByLabel('Numéro de téléphone', { exact: true })).toHaveCount(2);
+    await expect(reference).toHaveCount(1);
+    await expect(phone).toHaveCount(1);
+    await reference.fill('ED-2026-000001');
+    await phone.fill('22123456');
+    await expect(reference).toHaveValue('ED-2026-000001');
+    await expect(phone).toHaveValue('22123456');
+    for (const input of await page.locator('#streamed input').all()) {
+      await expect(input).toHaveValue('');
+    }
+    await page.locator('#streamed').evaluate((element) => {
+      element.removeAttribute('hidden');
+      element.removeAttribute('style');
+    });
+    await expect(reference).toHaveCount(2);
+    await expect(phone).toHaveCount(2);
+    await expect(reference.fill('must-not-select-a-duplicate', { timeout: 500 })).rejects.toThrow(
+      /strict mode violation/
+    );
+    await expect(phone.fill('must-not-select-a-duplicate', { timeout: 500 })).rejects.toThrow(
+      /strict mode violation/
+    );
+  });
+}
 
 for (const width of [320, 390, 768, 1440]) {
   for (const colorScheme of ['light', 'dark'] as const) {
@@ -57,8 +103,9 @@ test('order support appears only after successful lookup and shares no tracking 
   await page.goto('/suivi-commande');
   const support = page.getByRole('region', { name: 'Assistance pour cette commande' });
   await expect(support).toHaveCount(0);
-  await page.getByLabel('Référence de commande', { exact: true }).fill('ED-2026-000001');
-  await page.getByLabel('Numéro de téléphone', { exact: true }).fill('22123456');
+  const { reference, phone } = trackingFields(page);
+  await reference.fill('ED-2026-000001');
+  await phone.fill('22123456');
   await page.getByRole('button', { name: 'Afficher le suivi' }).click();
   const link = support.getByRole('link', { name: /sur WhatsApp/ });
   await expect(link).toBeVisible();
