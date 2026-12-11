@@ -89,6 +89,36 @@ include the 521.28125 px Linux height and heights that violate the cut clearance
 This test correction does not change the print layout, database, delivery pricing
 or Boxly configuration; the configured deployment workflow still requires tests to pass.
 
+## Product photo viewer
+
+The enlarged product-photo dialog resets inherited placeholder typography and fits
+within the current viewport and device safe areas. Its close button has a dedicated
+row; portrait, landscape and square photos use `object-fit: contain` in the remaining
+space without cropping or stretching. The closed dialog remains hidden. Browser tests
+in `apps/web/e2e/product-gallery.spec.ts` cover small phones, rotation, tablets, desktop,
+light/dark themes, keyboard/touch closing, focus restoration and scroll unlocking.
+
+## Storefront WhatsApp enquiries and sharing
+
+Set the shop's **WhatsApp** number in **Admin → Paramètres**, using international
+digits only (Tunisia: `216` followed by the eight-digit number; no `+` or spaces).
+Each product detail page offers an enquiry to that number and sharing to a contact
+chosen by the customer. Messages follow the selected option/colour and SKU, including
+sold-out options, and link only to the public `https://electro-dougaz.tn` product page.
+After a successful order lookup, customers can contact the shop with just the order
+reference. Their lookup phone number, address, private links and tokens are not included.
+Invalid/missing shop numbers or unavailable settings fall back to the contact page;
+product sharing remains available without a shop number.
+
+These are lightweight click-to-chat links, not a WhatsApp API integration. The customer
+must send the prepared message themselves. No order, reservation, stock, payment or
+Boxly change is triggered; there is no chat synchronisation, message-status tracking,
+click analytics or automatic notification. Checkout remains the order source of truth.
+No new environment variables, secrets or migrations are required. Mobile actions are
+in normal document flow, use shared light/dark tokens and do not add floating overlays.
+Unit tests and `apps/web/e2e/whatsapp.spec.ts` cover safe links, selected options,
+fallbacks, order-data minimisation and responsive layouts without sending messages.
+
 ## Automatic VPS deployment
 
 The GitHub Actions workflow in `.github/workflows/deploy.yml` tests and builds

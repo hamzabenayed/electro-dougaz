@@ -51,7 +51,7 @@ const product = {
 };
 const settings = {
   phone: '',
-  whatsapp: '',
+  whatsapp: '21620000000', // Synthetic; tests inspect links without contacting WhatsApp.
   contactEmail: '',
   address: '',
   openingHours: '',

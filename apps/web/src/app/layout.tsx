@@ -15,6 +15,7 @@ import './catalog-cards.css';
 import './help-center.css';
 import './mobile-navigation.css';
 import './catalog-browser.css';
+import './whatsapp-actions.css';
 
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover' };
 

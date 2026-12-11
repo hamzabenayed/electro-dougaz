@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { apiRequest, formatMillimes } from '../lib/api';
 import type { PublicSettings } from '../lib/settings';
 import { AdminIcon } from './admin-icon';
+import { whatsappChatHref } from '../lib/whatsapp';
 
 export function PublicStoreSettings({ delivery = false }: { delivery?: boolean }) {
   const [settings, setSettings] = useState<PublicSettings>();
@@ -60,10 +61,10 @@ export function PublicStoreSettings({ delivery = false }: { delivery?: boolean }
     );
   const phone = settings.phone.replace(/[^+0-9]/g, '');
   const hasPhone = /^\+?[0-9]{8,15}$/.test(phone);
-  const hasWhatsapp = /^[1-9][0-9]{7,14}$/.test(settings.whatsapp);
+  const whatsappHref = whatsappChatHref(settings.whatsapp);
   const hasEmail = /^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/.test(settings.contactEmail);
   const hasDetails =
-    hasPhone || hasWhatsapp || hasEmail || settings.address || settings.openingHours;
+    hasPhone || whatsappHref || hasEmail || settings.address || settings.openingHours;
   return (
     <div className="public-store-details">
       <div className="contact-channel-grid">
@@ -77,10 +78,10 @@ export function PublicStoreSettings({ delivery = false }: { delivery?: boolean }
             <small>Parlons de votre besoin avec la boutique.</small>
           </a>
         )}
-        {hasWhatsapp && (
+        {whatsappHref && (
           <a
             className="contact-channel"
-            href={`https://wa.me/${settings.whatsapp}`}
+            href={whatsappHref}
             target="_blank"
             rel="noopener noreferrer"
           >

@@ -1,4 +1,5 @@
 import { orderLabels } from '../lib/orders';
+import { OrderWhatsappSupport } from './order-whatsapp-support';
 export interface TrackingResult {
   reference: string;
   status: string;
@@ -51,9 +52,7 @@ export function OrderTimeline({ result }: { result: TrackingResult }) {
       <p>
         Statut mis à jour par la boutique. Il ne s’agit pas d’une localisation en direct du livreur.
       </p>
-      <a className="secondary-button" href="/contact">
-        Contacter la boutique
-      </a>
+      <OrderWhatsappSupport reference={result.reference} />
     </section>
   );
 }

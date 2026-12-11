@@ -110,8 +110,8 @@ describe('Database-connected shopping screens', () => {
         response(
           url.endsWith(`/products/${product.slug}`)
             ? { ...product, variant: { ...product.variant, stockQuantity: 0 } }
-            : url.endsWith('/orders/options')
-              ? { deliveryEstimate: '2 jours' }
+            : url.endsWith('/settings')
+              ? { deliveryEstimate: '2 jours', whatsapp: '21620000000' }
               : []
         )
       );
@@ -119,12 +119,37 @@ describe('Database-connected shopping screens', () => {
     const page = await ProductPage({ params: Promise.resolve({ slug: product.slug }) });
     render(<CartProvider>{page}</CartProvider>);
     expect(screen.getByRole('heading', { name: product.name })).toBeTruthy();
+    expect(screen.getByText(/Livraison estimée : 2 jours/)).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: /Poser une question sur WhatsApp/ }).getAttribute('href')
+    ).toContain('https://wa.me/21620000000?text=');
     expect(
       screen.getByRole<HTMLButtonElement>('button', { name: /ajouter .* panier/i }).disabled
     ).toBe(true);
     expect(
       screen.getByRole<HTMLButtonElement>('button', { name: /acheter maintenant/i }).disabled
     ).toBe(true);
+  });
+  it('keeps the product usable when optional WhatsApp settings cannot load', async () => {
+    vi.mocked(fetch).mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith('/settings'))
+        return Promise.resolve(response({ message: 'Unavailable' }, 503));
+      return Promise.resolve(response(url.endsWith(`/products/${product.slug}`) ? product : []));
+    });
+    const page = await ProductPage({ params: Promise.resolve({ slug: product.slug }) });
+    render(<CartProvider>{page}</CartProvider>);
+    expect(screen.getByRole('heading', { name: product.name })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Poser une question sur WhatsApp/ })).toBeNull();
+    expect(screen.getByRole('link', { name: /Partager sur WhatsApp/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Contacter la boutique' }).getAttribute('href')).toBe(
+      '/contact'
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole<HTMLButtonElement>('button', { name: /ajouter .* panier/i }).disabled
+      ).toBe(false)
+    );
   });
   it('keeps the cart after a checkout error and reuses the retry key', async () => {
     vi.mocked(fetch).mockImplementation((url) =>

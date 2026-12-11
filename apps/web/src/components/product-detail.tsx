@@ -5,14 +5,17 @@ import { ProductGallery } from './product-gallery';
 import { ProductPrice, ProductPromotion } from './product-promotion';
 import { ProductAvailability } from './product-availability';
 import { ProductPurchase } from './product-purchase';
+import { ProductWhatsappActions } from './product-whatsapp-actions';
 import { RecentProducts } from './recent-products';
 import { formatPrice } from '../lib/catalog';
 export function ProductDetail({
   product,
-  deliveryEstimate
+  deliveryEstimate,
+  whatsapp
 }: {
   product: CatalogProduct;
   deliveryEstimate?: string;
+  whatsapp?: string;
 }) {
   const [variantId, setVariantId] = useState(product.variantId);
   const variants = product.variants ?? [];
@@ -64,6 +67,18 @@ export function ProductDetail({
           <div id="product-purchase">
             <ProductPurchase key={selected.id} product={selected} />
           </div>
+          <ProductWhatsappActions
+            number={whatsapp}
+            product={{
+              name: product.name,
+              slug: product.slug,
+              variantId: selected.variantId,
+              option: variant?.name,
+              sku:
+                variant?.sku ??
+                product.specifications.find((item) => item.label === 'Référence')?.value
+            }}
+          />
           <div className="purchase-reassurance">
             <p>✓ Paiement en espèces à la livraison · Aucun compte nécessaire</p>
             {deliveryEstimate && <p>↗ Livraison estimée : {deliveryEstimate}</p>}

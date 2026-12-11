@@ -70,7 +70,7 @@ jobs:
         run: |
           pnpm --filter @electro/web build
           pnpm --filter @electro/web exec playwright install --with-deps chromium
-          pnpm --filter @electro/web exec playwright test e2e/admin-operations.spec.ts e2e/order-document-overflow.spec.ts e2e/mobile-navigation.spec.ts e2e/mobile-layout.spec.ts e2e/catalog-browser.spec.ts e2e/catalog-cards.spec.ts
+          pnpm --filter @electro/web exec playwright test e2e/admin-operations.spec.ts e2e/order-document-overflow.spec.ts e2e/mobile-navigation.spec.ts e2e/mobile-layout.spec.ts e2e/catalog-browser.spec.ts e2e/catalog-cards.spec.ts e2e/whatsapp.spec.ts e2e/product-gallery.spec.ts
       - name: Build the exact images that will be tested and published
         run: |
           docker build --pull --target api --label org.opencontainers.image.revision="$GITHUB_SHA" --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY" -t "electro-dougaz-api:$GITHUB_SHA" .
