@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
 test.use({ hasTouch: true, reducedMotion: 'reduce', actionTimeout: 10_000 });
@@ -142,20 +144,60 @@ test('open square photo adapts to phone rotation', async ({ page }) => {
   await assertViewerFits(page);
 });
 
-test('viewer bounds wait for delayed layout without accepting an oversized dialog', async ({
-  page
-}) => {
+async function prepareIsolatedGallery(page: Page) {
+  // Exercise the production CSS without React hydration or streamed replacements.
+  const styles = ['styles.css', 'storefront-features.css']
+    .map((name) => readFileSync(join(__dirname, '../src/app', name), 'utf8'))
+    .join('\n');
+  const photo = `data:image/svg+xml,${encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><rect width="600" height="600" fill="blue"/></svg>'
+  )}`;
   await page.setViewportSize({ width: 320, height: 568 });
-  await prepareGallery(page, true);
-  await page.getByRole('button', { name: 'Agrandir la photo du produit' }).locator('span').tap();
+  await page.setContent(`
+    <style>${styles}</style>
+    <div class="product-detail-visual"><div class="product-gallery">
+      <dialog class="gallery-dialog" aria-label="Photo agrandie"
+        style="--gallery-safe-top:24px;--gallery-safe-bottom:34px;--gallery-safe-left:12px;--gallery-safe-right:12px">
+        <button type="button" class="secondary-button">Fermer</button>
+        <img src="${photo}" alt="Fixture photo" width="1200" height="1200" />
+      </dialog>
+    </div></div>
+  `);
+  await page.locator('dialog').evaluate((element: HTMLDialogElement) => {
+    element.showModal();
+    document.body.style.overflow = 'hidden';
+  });
   await assertViewerFits(page);
+}
+
+async function forceOversizedGallery(page: Page) {
   const dialog = page.getByRole('dialog', { name: 'Photo agrandie' });
   await dialog.evaluate((element) => {
-    // Freeze the previous landscape width to reproduce the CI measurement.
     element.style.width = '800px';
     element.style.maxWidth = '800px';
   });
-  await expect(assertViewerFits(page, 300)).rejects.toThrow();
+  // Prove the invalid layout exists before asking the shared checker to reject it.
+  await expect
+    .poll(() => dialog.evaluate((element) => element.getBoundingClientRect().width))
+    .toBe(800);
+  await expect
+    .poll(() => dialog.evaluate((element) => element.getBoundingClientRect().right - innerWidth))
+    .toBeGreaterThan(0);
+  return dialog;
+}
+
+test('viewer bounds reject a verified persistently oversized dialog', async ({ page }) => {
+  await prepareIsolatedGallery(page);
+  const dialog = await forceOversizedGallery(page);
+  await expect(assertViewerFits(page, 500)).rejects.toThrow(/toBeLessThanOrEqual/);
+  await expect
+    .poll(() => dialog.evaluate((element) => element.getBoundingClientRect().width))
+    .toBe(800);
+});
+
+test('viewer bounds wait for a verified oversized layout to recover', async ({ page }) => {
+  await prepareIsolatedGallery(page);
+  const dialog = await forceOversizedGallery(page);
   await dialog.evaluate((element) => {
     // Model an asynchronous layout update, not a sleep in the assertion.
     window.setTimeout(() => {
@@ -164,19 +206,17 @@ test('viewer bounds wait for delayed layout without accepting an oversized dialo
     }, 150);
   });
   await assertViewerFits(page);
+  await expect
+    .poll(() => dialog.evaluate((element) => element.getBoundingClientRect().right - innerWidth))
+    .toBeLessThanOrEqual(-12);
 });
 
 test('viewer bounds reject the old viewport even when its dialog fits', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 568 });
-  await prepareGallery(page, true);
-  await page.getByRole('button', { name: 'Agrandir la photo du produit' }).locator('span').tap();
-  await assertViewerFits(page);
-  const dialog = page.getByRole('dialog', { name: 'Photo agrandie' });
+  await prepareIsolatedGallery(page);
   await page.evaluate(() => {
     // A fitting dialog alone is insufficient if the browser still reports the
     // previous viewport. Its dimensions must match the requested viewport too.
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 321 });
   });
-  await expect(assertViewerFits(page, 300)).rejects.toThrow();
-  await dialog.getByRole('button', { name: /Fermer/ }).tap();
+  await expect(assertViewerFits(page, 500)).rejects.toThrow(/toEqual/);
 });

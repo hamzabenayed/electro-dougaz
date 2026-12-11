@@ -102,6 +102,10 @@ they do not accept an old viewport or relax clipping, image sizing, reachability
 safe-area bounds. Regression cases reject a persistently oversized dialog and stale
 viewport dimensions, and accept a delayed layout once it actually fits. This is a
 test-only synchronisation change, with no gallery styling or deployment-gate changes.
+Failure-injection cases run in a static fixture with the production CSS, independent
+of Next.js hydration. They explicitly verify the forced 800px width and overflow
+before checking rejection, and separately test recovery after a delayed update.
+The actual product-page rotation and accessibility checks remain end-to-end.
 
 ## Storefront WhatsApp enquiries and sharing
 
