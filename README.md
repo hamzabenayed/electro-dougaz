@@ -520,6 +520,12 @@ The screen requests a browser unload warning while unsaved; browser back, closin
 reload cannot be reliably blocked on every device. No customer details are persisted
 by this reminder. The order remains recorded regardless of clipboard success.
 
+The confirmation tests wait for the unload-warning effect to finish cleaning up,
+not just for navigation links to render. Each check dispatches a fresh cancelable
+event. Coverage verifies that pending/failed copies retain the warning, successful
+copying or explicit manual saving clears it, and unmounting removes the listener.
+This test-only timing correction does not change checkout or stored orders.
+
 Production-oriented foundation for a Tunisian electronics e-commerce platform with online payment, cash on delivery, product variants, inventory, order management, and a protected administration area.
 
 ## Architecture
