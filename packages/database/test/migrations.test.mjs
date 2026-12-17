@@ -228,7 +228,7 @@ test(
     );
     await runMigrations(pool, directory, 'baseline');
     const plan = await runMigrations(pool, directory, 'plan');
-    assert.equal(plan.pending, 1);
+    assert.equal(plan.pending, files.length - previous.length);
     await runMigrations(pool, directory, 'auto', plan.fingerprint);
     assert.equal(
       (await pool.query('SELECT stock_quantity FROM product_variants WHERE id=$1', [variant.id]))

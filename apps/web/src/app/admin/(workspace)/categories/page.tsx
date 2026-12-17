@@ -4,6 +4,7 @@ import { AdminIcon } from '../../../../components/admin-icon';
 import { AdminPageHeader, StatusBadge } from '../../../../components/admin-ui';
 import { adminRequest } from '../../../../lib/admin-api';
 import { toSlug, type ApiCategory } from '../../../../lib/api';
+import { AdminCategoryCover } from '../../../../components/admin-category-cover';
 export default function CategoriesPage() {
   const [categories, setCategories] = useState<ApiCategory[]>([]);
   const [error, setError] = useState('');
@@ -99,6 +100,14 @@ export default function CategoriesPage() {
               </StatusBadge>
               <p>{category.productCount ?? 0} produit(s)</p>
             </div>
+            <AdminCategoryCover
+              category={category}
+              disabled={busy}
+              onBusy={setBusy}
+              onSaved={async () =>
+                setCategories(await adminRequest<ApiCategory[]>('/admin/categories'))
+              }
+            />
             <div className="category-actions">
               <button
                 className="admin-secondary-button"

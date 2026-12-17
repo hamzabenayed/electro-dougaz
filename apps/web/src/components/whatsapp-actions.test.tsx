@@ -100,11 +100,18 @@ describe('Product WhatsApp actions', () => {
         screen.getByRole<HTMLAnchorElement>('link', { name: /Poser une question/ }).href
       ).searchParams.get('text');
     expect(message()).toContain('PHONE-BLACK');
+    const purchase = screen.getByRole<HTMLAnchorElement>('link', { name: /Acheter maintenant/ });
+    expect(new URL(purchase.href).searchParams.get('text')).toContain('PHONE-BLACK');
+    expect(new URL(purchase.href).searchParams.get('text')).toContain('Option / couleur : Noir');
     fireEvent.click(screen.getByRole('button', { name: /Rouge/ }));
     expect(message()).toContain('Option / couleur : Rouge');
     expect(message()).toContain('PHONE-RED');
     expect(message()).not.toContain('PHONE-BLACK');
     expect(message()).toContain('option=red');
+    expect(screen.queryByRole('link', { name: /Acheter maintenant/ })).toBeNull();
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: /Acheter maintenant/ }).disabled
+    ).toBe(true);
     const enquiry = screen.getByRole<HTMLAnchorElement>('link', { name: /Poser une question/ });
     const share = screen.getByRole<HTMLAnchorElement>('link', { name: /Partager sur WhatsApp/ });
     for (const link of [enquiry, share]) {

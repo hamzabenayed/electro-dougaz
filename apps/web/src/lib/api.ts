@@ -2,6 +2,8 @@ export const apiBaseUrl =
   process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, '') ?? 'http://localhost:4000/api/v1';
 
 export interface ApiCategory {
+  coverSource?: 'upload' | 'product' | 'automatic' | null;
+  hasCustomCover?: boolean;
   isVisible?: boolean;
   productCount?: number;
   id: string;

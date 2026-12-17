@@ -5,6 +5,7 @@ import {
   NotFoundException
 } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service.js';
+import { categoryCoverJoins, categoryCoverSource } from './category-cover-query.js';
 import type { PoolClient } from 'pg';
 import type {
   CatalogQueryDto,
@@ -181,9 +182,12 @@ export class CatalogService {
   }
   async categories(includeHidden = false) {
     const result = await this.database.query(
-      `SELECT id, name, slug, description, is_visible AS "isVisible", sort_order AS "sortOrder",
-       CASE WHEN $1::boolean THEN (SELECT count(*)::int FROM products p WHERE p.category_id=categories.id) END AS "productCount"
-       FROM categories WHERE ($1::boolean OR is_visible = true) ORDER BY sort_order, name`,
+      `SELECT c.id,c.name,c.slug,c.description,c.is_visible AS "isVisible",c.sort_order AS "sortOrder",
+       ${categoryCoverSource} AS "coverSource",
+       CASE WHEN $1::boolean THEN cover.category_id IS NOT NULL END AS "hasCustomCover",
+       CASE WHEN $1::boolean THEN (SELECT count(*)::int FROM products p WHERE p.category_id=c.id) END AS "productCount"
+       FROM categories c ${categoryCoverJoins}
+       WHERE ($1::boolean OR c.is_visible = true) ORDER BY c.sort_order,c.name`,
       [includeHidden]
     );
     return result.rows;

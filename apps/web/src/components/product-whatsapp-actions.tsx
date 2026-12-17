@@ -41,7 +41,7 @@ export function ProductWhatsappActions({
       </div>
       <p>
         Le message est préparé dans WhatsApp : vous choisissez de l’envoyer. Pour commander,
-        utilisez le panier du site.
+        utilisez « Acheter maintenant » sur WhatsApp ou le panier du site.
       </p>
     </section>
   );

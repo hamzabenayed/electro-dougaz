@@ -45,7 +45,10 @@ test('product purchase UI streams before slow accessories finish', async ({ page
   await page.goto('/produits/slow-accessories-demo', { waitUntil: 'commit' });
   await expect(page.getByRole('heading', { name: 'Smartphone Démo', exact: true })).toBeVisible();
   await expect(page.getByText('Chargement des suggestions…')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Acheter maintenant' })).toBeEnabled();
+  await expect(page.getByRole('link', { name: /Acheter maintenant sur WhatsApp/ })).toHaveAttribute(
+    'href',
+    /^https:\/\/wa\.me\//
+  );
   await expect(
     page.getByRole('heading', { name: 'Accessoire différé', exact: true })
   ).toBeVisible();

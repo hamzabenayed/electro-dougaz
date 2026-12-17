@@ -42,6 +42,12 @@ export class AdminCatalogQueryDto extends CatalogQueryDto {
 export class CategoryVisibilityDto {
   @IsBoolean() isVisible!: boolean;
 }
+export class CategoryCoverDto {
+  @IsUUID() mediaId!: string;
+}
+export class CategoryCoverOptionsDto {
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(100000) offset = 0;
+}
 export class ProductVariantDto {
   @IsOptional() @IsUUID() id?: string;
   @IsString() @MinLength(1) @MaxLength(100) name!: string;

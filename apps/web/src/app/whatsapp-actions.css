@@ -1,3 +1,43 @@
+.whatsapp-buy-button {
+  --whatsapp-green: #25d366;
+  --whatsapp-hover: #20bd5a;
+  --whatsapp-ink: #062d16;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.75rem 1.15rem;
+  border: 1px solid var(--whatsapp-green);
+  border-radius: 0.85rem;
+  background: var(--whatsapp-green);
+  color: var(--whatsapp-ink);
+  font-weight: 800;
+  text-align: center;
+  white-space: normal;
+}
+.whatsapp-buy-button svg {
+  flex-shrink: 0;
+}
+a.whatsapp-buy-button:hover {
+  background: var(--whatsapp-hover);
+  border-color: var(--whatsapp-hover);
+}
+.whatsapp-buy-button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+.whatsapp-purchase-hint {
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+@media (max-width: 700px) {
+  .purchase-actions .whatsapp-buy-button {
+    width: 100%;
+  }
+}
 .whatsapp-panel {
   min-width: 0;
   margin-block: 1.25rem;

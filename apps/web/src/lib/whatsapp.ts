@@ -15,20 +15,36 @@ export interface ProductWhatsappContext {
   sku?: string;
 }
 
-export function productWhatsappMessage(product: ProductWhatsappContext, enquiry = true): string {
+function productWhatsappDetails(product: ProductWhatsappContext): string[] {
   const url = new URL(`/produits/${encodeURIComponent(product.slug)}`, storefrontOrigin);
   if (product.variantId) url.searchParams.set('option', product.variantId);
   return [
-    enquiry
-      ? 'Bonjour Electro Dougaz, je souhaite des informations sur ce produit :'
-      : 'Découvrez ce produit chez Electro Dougaz :',
     product.name,
     product.option ? `Option / couleur : ${product.option}` : '',
     product.sku ? `Référence : ${product.sku}` : '',
     url.href
-  ]
-    .filter(Boolean)
-    .join('\n');
+  ].filter(Boolean);
+}
+
+export function productWhatsappMessage(product: ProductWhatsappContext, enquiry = true): string {
+  return [
+    enquiry
+      ? 'Bonjour Electro Dougaz, je souhaite des informations sur ce produit :'
+      : 'Découvrez ce produit chez Electro Dougaz :',
+    ...productWhatsappDetails(product)
+  ].join('\n');
+}
+
+export function productWhatsappOrderMessage(
+  product: ProductWhatsappContext,
+  quantity: number
+): string {
+  return [
+    'Bonjour Electro Dougaz, je souhaite commander ce produit :',
+    ...productWhatsappDetails(product),
+    `Quantité demandée : ${quantity}`,
+    'Merci de confirmer la disponibilité et le montant total avec livraison.'
+  ].join('\n');
 }
 
 export function whatsappShareHref(message: string): string {

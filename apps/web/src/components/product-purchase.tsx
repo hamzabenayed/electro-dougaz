@@ -4,8 +4,17 @@ import { useId, useState } from 'react';
 import { remainingQuantity, useCart, useCartDrawer, type CartProduct } from './cart-context';
 import { AddToCartButton, BuyNowButton } from './cart-controls';
 import { formatPrice } from '../lib/catalog';
+import { whatsappChatHref, type ProductWhatsappContext } from '../lib/whatsapp';
 
-export function ProductPurchase({ product }: Readonly<{ product: CartProduct }>) {
+export function ProductPurchase({
+  product,
+  whatsapp,
+  whatsappProduct
+}: Readonly<{
+  product: CartProduct;
+  whatsapp?: string;
+  whatsappProduct?: ProductWhatsappContext;
+}>) {
   const { lines, hydrated } = useCart();
   const { openCart } = useCartDrawer();
   const [requested, setRequested] = useState(1);
@@ -53,8 +62,18 @@ export function ProductPurchase({ product }: Readonly<{ product: CartProduct }>)
       {remaining === 0 && inCart > 0 ? <p>Quantité maximale atteinte pour cet article.</p> : null}
       <div className="purchase-actions">
         <AddToCartButton product={product} quantity={quantity} />
-        <BuyNowButton product={product} quantity={quantity} />
+        <BuyNowButton
+          product={product}
+          quantity={quantity}
+          whatsapp={whatsapp}
+          whatsappProduct={whatsappProduct}
+        />
       </div>
+      <p className="whatsapp-purchase-hint">
+        {whatsappChatHref(whatsapp)
+          ? 'Envoyez le message dans WhatsApp pour convenir de votre commande avec la boutique.'
+          : 'La commande par WhatsApp est momentanément indisponible. Vous pouvez commander avec le panier.'}
+      </p>
     </div>
   );
 }

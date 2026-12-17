@@ -33,6 +33,13 @@ export function ProductDetail({
         name: variants.length > 1 ? `${product.name} — ${variant.name}` : product.name
       }
     : product;
+  const whatsappProduct = {
+    name: product.name,
+    slug: product.slug,
+    variantId: selected.variantId,
+    option: variant?.name,
+    sku: variant?.sku ?? product.specifications.find((item) => item.label === 'Référence')?.value
+  };
   return (
     <>
       <article className="product-detail">
@@ -65,20 +72,14 @@ export function ProductDetail({
             <ProductAvailability available={selected.stock > 0} />
           </div>
           <div id="product-purchase">
-            <ProductPurchase key={selected.id} product={selected} />
+            <ProductPurchase
+              key={selected.id}
+              product={selected}
+              whatsapp={whatsapp}
+              whatsappProduct={whatsappProduct}
+            />
           </div>
-          <ProductWhatsappActions
-            number={whatsapp}
-            product={{
-              name: product.name,
-              slug: product.slug,
-              variantId: selected.variantId,
-              option: variant?.name,
-              sku:
-                variant?.sku ??
-                product.specifications.find((item) => item.label === 'Référence')?.value
-            }}
-          />
+          <ProductWhatsappActions number={whatsapp} product={whatsappProduct} />
           <div className="purchase-reassurance">
             <p>✓ Paiement en espèces à la livraison · Aucun compte nécessaire</p>
             {deliveryEstimate && <p>↗ Livraison estimée : {deliveryEstimate}</p>}

@@ -52,6 +52,43 @@ for (const width of [320, 390, 768, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await page.goto('/produits/smartphone-demo?option=variant-blue&private=never-share');
+      const purchase = page.getByRole('link', { name: /Acheter maintenant sur WhatsApp/ });
+      await expect(purchase).toBeVisible();
+      await page.getByLabel('Quantité', { exact: true }).selectOption('2');
+      const purchaseHref = new URL((await purchase.getAttribute('href'))!);
+      expect(purchaseHref.origin).toBe('https://wa.me');
+      expect(purchaseHref.pathname).toBe('/21620000000');
+      expect(purchaseHref.searchParams.get('text')).toContain('je souhaite commander');
+      expect(purchaseHref.searchParams.get('text')).toContain('BLUE-256');
+      expect(purchaseHref.searchParams.get('text')).toContain('Quantité demandée : 2');
+      expect(purchaseHref.searchParams.get('text')).not.toContain('private');
+      await expect(purchase).toHaveAttribute('target', '_blank');
+      await expect(purchase).toHaveAttribute('rel', 'noopener noreferrer');
+      await expect(purchase.locator('svg[aria-hidden="true"]')).toBeVisible();
+      expect(await purchase.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(
+        'rgb(37, 211, 102)'
+      );
+      expect(await purchase.evaluate((element) => getComputedStyle(element).color)).toBe(
+        'rgb(6, 45, 22)'
+      );
+      await purchase.evaluate((element) =>
+        element.scrollIntoView({ block: 'center', behavior: 'instant' })
+      );
+      const purchaseBox = (await purchase.boundingBox())!;
+      expect(purchaseBox.height).toBeGreaterThanOrEqual(48);
+      expect(purchaseBox.x).toBeGreaterThanOrEqual(0);
+      expect(purchaseBox.x + purchaseBox.width).toBeLessThanOrEqual(width);
+      const purchaseBar = page.locator('.mobile-buy-bar:visible');
+      if (await purchaseBar.count())
+        expect(purchaseBox.y + purchaseBox.height).toBeLessThanOrEqual(
+          (await purchaseBar.boundingBox())!.y
+        );
+      await purchase.focus();
+      await expect(purchase).toBeFocused();
+      expect(await purchase.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe(
+        'solid'
+      );
+      await page.screenshot({ path: testInfo.outputPath('whatsapp-buy.png') });
       const panel = page.getByRole('region', { name: 'Questions et partage du produit' });
       const enquiry = panel.getByRole('link', { name: /Poser une question/ });
       await expect(enquiry).toBeVisible();
@@ -67,6 +104,7 @@ for (const width of [320, 390, 768, 1440]) {
         'RED-256'
       );
       await expect(page.getByRole('button', { name: /Ajouter .* au panier/ })).toBeDisabled();
+      await expect(page.getByRole('button', { name: /Acheter maintenant/ })).toBeDisabled();
       await page.evaluate(() =>
         document.documentElement.style.setProperty('--storefront-safe-bottom', '34px')
       );

@@ -107,10 +107,10 @@ createServer(async (req, res) => {
   let data;
   if (url.pathname === '/api/v1/categories')
     data = [
-      category,
-      { id: 'heating', name: 'Chauffage et chauffe-eau', slug: 'chauffage' },
+      { ...category, coverSource: 'automatic' },
+      { id: 'heating', name: 'Chauffage et chauffe-eau', slug: 'chauffage', coverSource: 'upload' },
       { id: 'bike', name: 'MOTO & Vélo', slug: 'moto-velo' },
-      { id: 'tv', name: 'TV & image', slug: 'tv-image' },
+      { id: 'tv', name: 'TV & image', slug: 'tv-image', coverSource: 'product' },
       { id: 'appliances', name: 'Électroménager', slug: 'electromenager' }
     ];
   else if (url.pathname === '/api/v1/products/smartphone-demo') data = product;

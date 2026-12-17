@@ -1,5 +1,40 @@
 # Electro Dougaz
 
+## Category cover photos
+
+Homepage categories display responsive photo cards directly below the search bar,
+with two columns on phones, three on tablets and five on desktop. Labels remain
+outside the photos for readability in both themes. Images preserve their proportions;
+failed or missing images fall back to the existing category icon without breaking navigation.
+
+In **Admin → Catégories → Image de couverture**, a manager/owner can upload a
+JPG/JFIF, PNG or WebP (non-animated, at most 5 MB), select an existing photo from a
+published product in that category, or restore automatic selection. Uploads use the
+existing validated, metadata-stripped WebP pipeline and persistent media storage.
+Choosing/removing a cover never modifies the product's photos. Removed upload objects
+are retained for recovery, consistent with product-media removal; include them in
+the existing media storage/retention plan.
+
+Source priority is uploaded cover → eligible selected product photo → first eligible
+product photo → icon. Eligibility requires a published product in the same category
+with an active variant. Hidden categories cannot serve public cover images, and
+visibility is rechecked before cache/304 responses. Admin previews use the protected
+same-origin proxy; public JSON contains no internal storage keys. Changes are audited.
+
+**Deployment:** apply the additive centralized migration
+`apps/shared/migrations/20261217010000_category_covers.sql` before the new API starts.
+The reviewed migration policy allows the existing automated deployment to back up
+and apply it before switching containers. Existing products, stock and orders are
+unchanged; no environment variables or infrastructure-approval update are required.
+For a manual/local deployment, run `pnpm db:migrate`, then deploy API and web together.
+
+Tests: API `category-covers.test.ts`, frontend `category-cover.test.tsx` and
+`admin-category-cover.test.tsx`; PostgreSQL upgrade/visibility/constraint checks in
+`category-covers.integration.test.ts` require a disposable localhost database via
+`TEST_PERFORMANCE_DATABASE_URL`. After a web build, run
+`pnpm --filter @electro/web exec playwright test e2e/category-shortcuts.spec.ts`
+for phone/tablet/desktop, light/dark, image-failure and admin-editor checks.
+
 ## Mobile catalogue browsing
 
 “Tous les produits”, category pages and promotions share a photo-first catalogue.
@@ -114,6 +149,15 @@ digits only (Tunisia: `216` followed by the eight-digit number; no `+` or spaces
 Each product detail page offers an enquiry to that number and sharing to a contact
 chosen by the customer. Messages follow the selected option/colour and SKU, including
 sold-out options, and link only to the public `https://electro-dougaz.tn` product page.
+The green **Acheter maintenant** action carries the WhatsApp icon and opens that same
+configured shop number with an order request containing the selected product,
+option/colour, SKU, quantity and public product link. It does not add to the cart or
+redirect to checkout. Customers must send the message and arrange the order with the
+shop; it does not automatically create an order or reserve stock. Missing/invalid
+numbers disable this purchase action with guidance to use the unchanged cart flow.
+Existing stock/quantity limits still apply to this button; enquiries remain available
+for sold-out products. The green background uses dark text/icon for readable contrast
+in both themes and keeps a minimum 48px touch target.
 After a successful order lookup, customers can contact the shop with just the order
 reference. Their lookup phone number, address, private links and tokens are not included.
 Invalid/missing shop numbers or unavailable settings fall back to the contact page;
@@ -782,8 +826,9 @@ published product, build the web app, set `TEST_LIVE_CATALOG=1`, then run
 `pnpm --filter @electro/web exec playwright test availability.spec.ts`. It checks badges on
 phone/desktop layouts in both themes without changing products or stock.
 
-Product details include a quantity selector and selected subtotal. Both “Ajouter au panier” and
-“Acheter maintenant” add the selected number of units. The selector accounts for units already
+Product details include a quantity selector and selected subtotal. “Ajouter au panier” adds
+the selected units; “Acheter maintenant” prepares a WhatsApp order request without changing
+the cart. The selector accounts for units already
 in the cart and respects available stock and the API limit of 10 units per reference per order.
 Quantities remain editable in the cart; checkout still validates current stock on the server.
 

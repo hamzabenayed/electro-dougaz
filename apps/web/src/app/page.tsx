@@ -11,6 +11,7 @@ import { HeroPromotions } from '../components/hero-promotions';
 import { selectHeroPromotions } from '../lib/hero-promotions';
 export const dynamic = 'force-dynamic';
 import { SiteFooter } from '../components/site-footer';
+import { CategoryCover } from '../components/category-cover';
 
 type IconName =
   | 'arrow'
@@ -28,7 +29,7 @@ type IconName =
   | 'truck'
   | 'tv'
   | 'washer';
-interface Category {
+interface Category extends ApiCategory {
   name: string;
   icon: IconName;
   color: string;
@@ -36,7 +37,7 @@ interface Category {
   slug: string;
 }
 
-const categoryStyles: Category[] = [
+const categoryStyles: Omit<Category, 'id'>[] = [
   {
     name: 'Smartphones',
     icon: 'phone',
@@ -184,15 +185,21 @@ export default async function HomePage() {
             </Link>
           </div>
           <nav className="category-grid" aria-label="Catégories principales">
-            {categories.map((category) => (
+            {categories.map((category, index) => (
               <Link
                 className="category-card"
                 href={`/categories/${category.slug}`}
                 key={category.slug}
               >
-                <span className={`category-icon tone-${category.color}`}>
-                  <Icon name={category.icon} size={32} />
-                </span>
+                <CategoryCover
+                  id={category.id}
+                  hasImage={Boolean(category.coverSource)}
+                  eager={index < 2}
+                >
+                  <span className={`category-icon tone-${category.color}`}>
+                    <Icon name={category.icon} size={32} />
+                  </span>
+                </CategoryCover>
                 <span>
                   <strong>{category.name}</strong>
                   <small>{category.count}</small>

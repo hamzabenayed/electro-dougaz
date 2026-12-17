@@ -77,7 +77,12 @@ for (const width of [360, 768, 1440])
       await expect(page.locator('.detail-price')).toContainText('1');
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
       await page.screenshot({ path: testInfo.outputPath('product.png'), fullPage: true });
-      await page.getByRole('button', { name: 'Acheter maintenant' }).click();
+      await expect(
+        page.getByRole('link', { name: /Acheter maintenant sur WhatsApp/ })
+      ).toHaveAttribute('href', /^https:\/\/wa\.me\//);
+      // Website checkout remains available through the independent cart flow.
+      await page.getByRole('button', { name: /Ajouter .* au panier/ }).click();
+      await page.goto('/commande');
       await expect(page).toHaveURL(/commande$/);
       await page.getByRole('button', { name: 'Confirmer la commande' }).click();
       await expect(page.locator('#firstName-error')).toContainText('2 caractères');

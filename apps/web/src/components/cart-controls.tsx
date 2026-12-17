@@ -1,8 +1,13 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { remainingQuantity, useCart, useCartDrawer, type CartProduct } from './cart-context';
+import {
+  productWhatsappOrderMessage,
+  whatsappChatHref,
+  type ProductWhatsappContext
+} from '../lib/whatsapp';
+import { WhatsappIcon } from './whatsapp-icon';
 
 function CartIcon({ size = 22 }: Readonly<{ size?: number }>) {
   return (
@@ -95,21 +100,44 @@ export function MobileCartButton({ active = false }: Readonly<{ active?: boolean
 
 export function BuyNowButton({
   product,
-  quantity = 1
-}: Readonly<{ product: CartProduct; quantity?: number }>) {
-  const { add, lines, hydrated } = useCart();
-  const router = useRouter();
+  quantity = 1,
+  whatsapp,
+  whatsappProduct = product
+}: Readonly<{
+  product: CartProduct;
+  quantity?: number;
+  whatsapp?: string;
+  whatsappProduct?: ProductWhatsappContext;
+}>) {
+  const { lines, hydrated } = useCart();
+  const href = whatsappChatHref(whatsapp, productWhatsappOrderMessage(whatsappProduct, quantity));
+  const disabled =
+    !href ||
+    !hydrated ||
+    !Number.isInteger(quantity) ||
+    quantity < 1 ||
+    quantity > remainingQuantity(product, lines);
+  const label = (
+    <>
+      <WhatsappIcon />
+      <span>Acheter maintenant</span>
+      <span className="sr-only"> sur WhatsApp (nouvel onglet)</span>
+    </>
+  );
+  if (disabled)
+    return (
+      <button className="whatsapp-buy-button buy-control" type="button" disabled>
+        {label}
+      </button>
+    );
   return (
-    <button
-      className="secondary-button buy-control"
-      type="button"
-      disabled={!hydrated || quantity < 1 || quantity > remainingQuantity(product, lines)}
-      onClick={() => {
-        add(product, quantity);
-        router.push('/commande');
-      }}
+    <a
+      className="whatsapp-buy-button buy-control"
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
     >
-      Acheter maintenant
-    </button>
+      {label}
+    </a>
   );
 }
