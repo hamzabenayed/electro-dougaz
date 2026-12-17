@@ -1,5 +1,36 @@
 import { expect, test, type Page } from '@playwright/test';
 
+function productQuantity(page: Page) {
+  // Ignore inaccessible streamed copies, not genuine visible duplicates.
+  return page.getByRole('combobox', { name: 'Quantité', exact: true });
+}
+
+for (const hiddenAttribute of ['hidden', 'style="display:none"']) {
+  test(`quantity selector ignores a ${hiddenAttribute} copy but rejects accessible duplicates`, async ({
+    page
+  }) => {
+    const field = (id: string) =>
+      `<label for="${id}">Quantité</label><select id="${id}"><option value="1">1</option><option value="2">2</option></select>`;
+    await page.setContent(
+      `<div id="streamed" ${hiddenAttribute}>${field('hidden-quantity')}</div>${field('quantity')}`
+    );
+    const quantity = productQuantity(page);
+    await expect(page.getByLabel('Quantité', { exact: true })).toHaveCount(2);
+    await expect(quantity).toHaveCount(1);
+    await quantity.selectOption('2');
+    await expect(quantity).toHaveValue('2');
+    await expect(page.locator('#streamed select')).toHaveValue('1');
+    await page.locator('#streamed').evaluate((element) => {
+      element.removeAttribute('hidden');
+      element.removeAttribute('style');
+    });
+    await expect(quantity).toHaveCount(2);
+    await expect(quantity.selectOption('1', { timeout: 500 })).rejects.toThrow(
+      /strict mode violation/
+    );
+  });
+}
+
 function trackingFields(page: Page) {
   // Role locators exclude hidden streamed copies, while retaining strictness
   // if the page ever renders two accessible fields with the same name.
@@ -54,7 +85,12 @@ for (const width of [320, 390, 768, 1440]) {
       await page.goto('/produits/smartphone-demo?option=variant-blue&private=never-share');
       const purchase = page.getByRole('link', { name: /Acheter maintenant sur WhatsApp/ });
       await expect(purchase).toBeVisible();
-      await page.getByLabel('Quantité', { exact: true }).selectOption('2');
+      const quantity = productQuantity(page);
+      await expect(quantity).toHaveCount(1);
+      await expect(quantity).toBeEnabled();
+      await quantity.selectOption('2');
+      await expect(quantity).toHaveValue('2');
+      await expect(purchase).toHaveAttribute('href', /Quantit%C3%A9%20demand%C3%A9e%20%3A%202/);
       const purchaseHref = new URL((await purchase.getAttribute('href'))!);
       expect(purchaseHref.origin).toBe('https://wa.me');
       expect(purchaseHref.pathname).toBe('/21620000000');

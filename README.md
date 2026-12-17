@@ -1076,6 +1076,19 @@ pnpm --filter @electro/web exec playwright test shopping-features.spec.ts
 
 The expanded isolated API flow covers option CRUD/stock, server quotes, stale-total rejection,
 promotion filters, upload validation/persistence/draft privacy, image removal and tracking throttling.
+
+Browser regression checks for category shortcuts compare the actual clickable cards with the
+bottom navigation, not decorative section padding or a fixed screen coordinate. Coverage includes
+short phones, wrapped labels, a 34px safe-area inset, and light/dark themes; a synthetic overlap
+case verifies that genuinely obscured cards still fail. WhatsApp quantity checks select the unique
+accessible combobox and wait for its updated link, ignoring hidden streamed copies while retaining
+strict failures for accessible duplicates. Run after a web build:
+`pnpm --filter @electro/web exec playwright test e2e/category-shortcuts.spec.ts e2e/whatsapp.spec.ts`.
+These tests use synthetic catalogue data and do not contact WhatsApp or production services.
+Category covers also detect images that failed before JavaScript hydration and display their
+icon fallback without retry loops. A browser regression delays JavaScript until the image errors
+have occurred; unit tests distinguish failed, still-loading and successfully loaded images.
+
 Browser journeys cover gallery selection/zoom, sold-out options, checkout errors/confirmation,
 filters and tracking at 360, 768 and 1440 pixels in both themes. Real-device and courier/bank acceptance
 testing are still needed before launch.

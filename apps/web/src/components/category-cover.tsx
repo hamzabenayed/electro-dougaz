@@ -20,6 +20,10 @@ export function CategoryCover({
     <span className="category-cover" aria-hidden="true">
       {hasImage && !failed ? (
         <img
+          ref={(image) => {
+            // An SSR image can fail before hydration attaches onError.
+            if (image?.complete && image.naturalWidth === 0) setFailed(true);
+          }}
           src={`${base}?width=320`}
           srcSet={[96, 320, 640].map((width) => `${base}?width=${width} ${width}w`).join(', ')}
           sizes="(max-width: 760px) calc((100vw - 3rem) / 2), (max-width: 1000px) 30vw, 230px"
